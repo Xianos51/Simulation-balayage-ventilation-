@@ -169,6 +169,7 @@ function rnd(a,b){return a+RNG()*(b-a);}
 function gauss(){let u=0,v=0,s=0;do{u=RNG()*2-1;v=RNG()*2-1;s=u*u+v*v;}while(s>=1||s===0);return u*Math.sqrt(-2*Math.log(s)/s);}
 function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
 function fmt(x,d){if(x==null||isNaN(x))return'—';d=d==null?1:d;return x.toFixed(d).replace('.',',');}
+function postP(f,msg){if(typeof window==='undefined')self.postMessage({type:'progress',f:f,msg:msg});}
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 
 /* ================= État ================= */
@@ -204,6 +205,19 @@ function polySignedArea(poly){let a=0;for(let i=0;i<poly.length;i++){const j=(i+
 function ensureCCW(poly){if(polySignedArea(poly)<0)poly.reverse();return poly;}
 function polyArea(poly){return Math.abs(polySignedArea(poly));}
 function bboxOf(poly){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const p of poly){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}return{x0:x0,y0:y0,x1:x1,y1:y1};}
+/* Hauteur du plafond sous toiture au point (x,y) — plat par défaut,
+   deux pans (faîtage selon l'axe X) ou monopente (montée régulière selon y). */
+function zToit(x,y,r){
+  r=r||state.room;
+  const t=r.toit||'plat';
+  if(t==='plat')return r.H;
+  const bb=bboxOf(polyOf(r));
+  const ty=clamp((y-bb.y0)/Math.max(1e-6,bb.y1-bb.y0),0,1);
+  const Hr=Math.max(r.H,r.Hr||r.H*1.5);
+  if(t==='monopente')return r.H+(Hr-r.H)*ty;
+  if(t==='deuxpents')return r.H+(Hr-r.H)*(1-Math.abs(2*ty-1));
+  return r.H;
+}
 function pointInPoly(x,y,poly){let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const xi=poly[i][0],yi=poly[i][1],xj=poly[j][0],yj=poly[j][1];if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))inside=!inside;}return inside;}
 /* Bord k = segment poly[k] -> poly[k+1] (polygone CCW : normale sortante = (dy,-dx)/len) */
 function edgeOf(poly,k){const A=poly[k],B=poly[(k+1)%poly.length];const dx=B[0]-A[0],dy=B[1]-A[1];const len=Math.hypot(dx,dy)||1e-9;return{A:A,B:B,dx:dx/len,dy:dy/len,len:len,out:[dy/len,-dx/len],inn:[-dy/len,dx/len]};}
@@ -223,7 +237,7 @@ function montageLabel(m){
   if(m.indexOf('edge')===0){const k=parseInt(m.slice(4));const poly=polyOf(state.room);if(poly[k]){const e=edgeOf(poly,k);return 'Bord '+(k+1)+' ('+fmt(e.A[0],1)+','+fmt(e.A[1],1)+')→('+fmt(e.B[0],1)+','+fmt(e.B[1],1)+')';}return m;}
   return m;
 }
-const FACE_LABEL={'x+':'face +x (est)','x-':'face −x (ouest)','y+':'face +y (nord)','y-':'face −y (sud)'};
+const FACE_LABEL={'x+':'face +x (est)','x-':'face −x (ouest)','y+':'face +y (nord)','y-':'face −y (sud)','z+':'face supérieure (dessus, souffle vers le haut)'};
 
 const $=s=>document.querySelector(s);
 const PRESETS={
@@ -481,7 +495,10 @@ function dirVec(b){
    - edgeK (bord K du polygone) : x = position le long du bord (m), z = hauteur ; le point est sur le bord
    - cloison : sur la face `face` du meuble `cloison` (index mobilier) ; x/y = position le long de la face, z = hauteur */
 function posOf(m,r){
-  const z=clamp(m.z==null?r.H:m.z,0,r.H);
+  const bbp=bboxOf(polyOf(r));
+  const px=clamp(m.x==null?bbp.x1/2:m.x,bbp.x0,bbp.x1),py=clamp(m.y==null?bbp.y1/2:m.y,bbp.y0,bbp.y1);
+  const zMax=(r.toit&&r.toit!=='plat')?zToit(px,py,r)-0.02:r.H;
+  const z=clamp(m.z==null?zMax:m.z,0,Math.min(r.H,Math.max(0.3,zMax)));
   const mg=m.montage||'plafond';
   if(mg.indexOf('edge')===0){
     const poly=polyOf(r),k=clamp(parseInt(mg.slice(4))||0,0,poly.length-1),e=edgeOf(poly,k);
@@ -491,6 +508,7 @@ function posOf(m,r){
   if(mg==='cloison'){
     const mm=state.mobilier[(m.cloison|0)]||state.mobilier[0]||{x:0,y:0,L:0,l:0};
     const f=m.face||'x+';
+    if(f==='z+')return[clamp(m.x==null?mm.x+mm.L/2:m.x,mm.x,mm.x+mm.L),clamp(m.y==null?mm.y+mm.l/2:m.y,mm.y,mm.y+mm.l),mm.z+mm.H];
     if(f==='x+')return[mm.x+mm.L,clamp(m.y==null?mm.y+mm.l/2:m.y,mm.y,mm.y+mm.l),z];
     if(f==='x-')return[mm.x,clamp(m.y==null?mm.y+mm.l/2:m.y,mm.y,mm.y+mm.l),z];
     if(f==='y+')return[clamp(m.x==null?mm.x+mm.L/2:m.x,mm.x,mm.x+mm.L),mm.y+mm.l,z];
@@ -498,7 +516,7 @@ function posOf(m,r){
   }
   const bb=bboxOf(polyOf(r));
   const x=clamp(m.x||0,bb.x0,bb.x1),y=clamp(m.y||0,bb.y0,bb.y1);
-  return[x,y,r.H];
+  return[x,y,z];
 }
 function slotAxes(b){
   const a=(b.ori||0)*Math.PI/180;
@@ -526,6 +544,7 @@ function dirOf(b,r){
     if(f==='x+')return[1,0,0];
     if(f==='x-')return[-1,0,0];
     if(f==='y+')return[0,1,0];
+    if(f==='z+')return[0,0,1];
     return[0,-1,0];
   }
   return dirVec(b);
@@ -540,6 +559,12 @@ function renderPiece(){
   `<label class="f"><span>Température ambiante (°C)</span><input type="number" step="0.5" value="${r.Tamb}" oninput="updRoom('Tamb',this.value)"></label>
    <label class="f"><span>Température de soufflage (°C)</span><input type="number" step="0.5" value="${r.Tsouf}" oninput="updRoom('Tsouf',this.value)"></label>
    <label class="f"><span>Température extérieure (°C)</span><input type="number" step="0.5" value="${r.Text==null?r.Tamb:r.Text}" oninput="updRoom('Text',this.value)"></label>
+   <label class="f"><span>Toiture / plafond</span><select onchange="updRoom('toit',this.value)">
+     <option value="plat" ${(r.toit||'plat')==='plat'?'selected':''}>Plat (plafond horizontal)</option>
+     <option value="deuxpents" ${r.toit==='deuxpents'?'selected':''}>Deux pans (combles, faîtage selon L)</option>
+     <option value="monopente" ${r.toit==='monopente'?'selected':''}>Monopente (simple pente selon l)</option>
+   </select></label>
+   ${r.toit&&r.toit!=='plat'?`<label class="f" title="Hauteur max sous toiture (au faîtage pour deux pans, côté haut pour monopente)"><span>Hauteur au faîtage Hr (m)</span><input type="number" step="0.1" min="0.5" value="${r.Hr==null?Math.round(r.H*1.6*10)/10:r.Hr}" oninput="updRoom('Hr',this.value)"></label>`:''}
    <div class="btnline">
      <button class="mini" id="btnEditPlan" onclick="toggleEditPlan()">${editPlan?'✓ Terminer l’édition du plan':'✏️ Éditer le plan sur la vue'}</button>
      <button class="mini" onclick="resetPoly()" title="Revenir à une pièce rectangulaire L × l">Pièce rectangulaire</button>
@@ -624,6 +649,7 @@ function renderSupplies(){
     const pAuto=porteeOf(b);
     const mg=b.montage||'plafond';
     const posLbl=(mg.indexOf('edge')===0)?'<label>pos le long du bord (m)<input type="number" step="0.1" min="0" value="'+(b.x||0)+'" oninput="updSupply('+i+',\'x\',this.value)"></label>'
+      :(mg==='cloison'&&b.face==='z+')?`<label>X sur meuble (m)<input type="number" step="0.1" value="${b.x==null?'':b.x}" oninput="updSupply(${i},'x',this.value)" title="Position sur la face supérieure du meuble (m)"></label><label>Y sur meuble (m)<input type="number" step="0.1" value="${b.y==null?'':b.y}" oninput="updSupply(${i},'y',this.value)" title="Position sur la face supérieure du meuble (m)"></label>`
       :(mg==='cloison'?'<label>pos le long de la cloison (m)<input type="number" step="0.1" min="0" value="'+((b.face==='y+'||b.face==='y-')?(b.x||0):(b.y||0))+'" oninput="updSupply('+i+',\''+((b.face==='y+'||b.face==='y-')?'x':'y')+'\',this.value)"></label>':'');
     const cloisonSel=mg==='cloison'?`<label>cloison<select onchange="updSupply(${i},'cloison',this.value)">${state.mobilier.map((m,mi)=>`<option value="${mi}" ${(b.cloison|0)===mi?'selected':''}>${esc(m.nom||('Élément '+(mi+1)))}</option>`).join('')}</select></label>
       <label>face<select onchange="updSupply(${i},'face',this.value)">${Object.keys(FACE_LABEL).map(t=>`<option value="${t}" ${(b.face||'x+')===t?'selected':''}>${FACE_LABEL[t]}</option>`).join('')}</select></label>`:'';
@@ -705,7 +731,7 @@ function renderAffParams(){
     <label class="f"><span>Grandeur affichée</span><select onchange="updSim('grandeur',this.value)">${Object.keys(GRAND_LABEL).map(g=>`<option value="${g}" ${s.grandeur===g?'selected':''}>${GRAND_LABEL[g]}</option>`).join('')}</select></label>
     <label class="f"><span>Tranche z = <b id="lblTranche">${fmt(s.tranche,1)}</b> m</span><input type="range" id="tranche" min="0.1" max="${mx}" step="0.05" value="${Math.min(s.tranche,mx)}" style="width:160px" oninput="changerTranche(this.value)"></label>`;
 }
-function updRoom(k,v){marquerPerime();const x=parseFloat(v);if(!isNaN(x))state.room[k]=x;saveLocal();renderAffParams();refreshViews();}
+function updRoom(k,v){marquerPerime();if(k==='toit'||k==='Hr'&&!isNaN(parseFloat(v))&&v!==''){if(k==='toit'){state.room.toit=v;if(v!=='plat'&&(state.room.Hr==null||state.room.Hr<=state.room.H))state.room.Hr=Math.round(state.room.H*1.6*10)/10;renderPiece();saveLocal();renderAffParams();refreshViews();return;}}const x=parseFloat(v);if(!isNaN(x))state.room[k]=x;saveLocal();renderAffParams();refreshViews();}
 function updSupply(i,k,v){marquerPerime();const b=state.supplies[i];if(k==='type'||k==='montage'){b[k]=v;if(k==='type'&&!b.dim)b.dim=v==='fente'?1:0.25;renderSupplies();saveLocal();refreshViews();return;}if(k==='cloison'){b.cloison=parseInt(v)||0;renderSupplies();saveLocal();refreshViews();return;}if(k==='face'){b.face=v;renderSupplies();saveLocal();refreshViews();return;}if(k==='dim2mm'){const x=parseFloat(v);b.dim2=isNaN(x)?null:x/1000;saveLocal();refreshViews();return;}if(k==='v0'||k==='portee'){const x=parseFloat(v);b[k]=(isNaN(x)||x<=0)?null:x;renderSupplies();saveLocal();refreshViews();return;}const x=parseFloat(v);b[k]=isNaN(x)?v:x;saveLocal();refreshViews();}
 function delSupply(i){marquerPerime();state.supplies.splice(i,1);renderSupplies();saveLocal();refreshViews();}
 function copierSupply(i){marquerPerime();const b=JSON.parse(JSON.stringify(state.supplies[i]));b.id=uid++;const bb=bboxOf(polyOf(state.room));b.x=clamp((b.x||0)+0.3,bb.x0,bb.x1);b.y=clamp((b.y||0)+0.3,bb.y0,bb.y1);state.supplies.push(b);renderSupplies();saveLocal();refreshViews();}
@@ -737,6 +763,8 @@ function normalizePiece(p){
   if(p.sim.dPInf==null)p.sim.dPInf=20;
   if(p.sim.hWall==null)p.sim.hWall=2;
   if(p.sim.rad==null)p.sim.rad=0;
+  if(p.room.toit==null)p.room.toit='plat';
+  if(p.room.Hr==null)p.room.Hr=Math.round(p.room.H*1.6*10)/10;
   for(const w of p.windows){
     if(w.edge==null){w.edge=(w.mur&&LEGACY_EDGE[w.mur]!=null)?LEGACY_EDGE[w.mur]:0;}
     if(w.q4pa==null)w.q4pa=0;
@@ -796,14 +824,16 @@ function buildGrid(){
   const r=state.room,res=state.sim.res;
   const poly=ensureCCW(polyOf(r).map(p=>[p[0],p[1]]));
   const bb=bboxOf(poly);
-  const nx=Math.max(4,Math.ceil(bb.x1/res)),ny=Math.max(4,Math.ceil(bb.y1/res)),nz=Math.max(3,Math.round(r.H/res));
-  G.nx=nx;G.ny=ny;G.nz=nz;G.res=res;G.N=nx*ny*nz;
+  const Hmax=Math.max(r.H,r.Hr||r.H); /* toiture : nz couvre le faîtage */
+  const nx=Math.max(4,Math.ceil(bb.x1/res)),ny=Math.max(4,Math.ceil(bb.y1/res)),nz=Math.max(3,Math.round(Hmax/res));
+  G.nx=nx;G.ny=ny;G.nz=nz;G.res=res;G.N=nx*ny*nz;G.Hmax=Hmax;
   G.poly=poly;G.area=polyArea(poly);G.bbox=bb;
   G.solid=new Uint8Array(G.N);
   G.wall=new Uint8Array(G.N); /* cellules solides = "dehors du polygone" (vrai mur) vs mobilier */
   for(let k=0;k<nz;k++)for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
     const c=idx(i,j,k);
-    if(!pointInPoly((i+0.5)*res,(j+0.5)*res,poly)){G.solid[c]=1;G.wall[c]=1;}
+    if(!pointInPoly((i+0.5)*res,(j+0.5)*res,poly)){G.solid[c]=1;G.wall[c]=1;continue;}
+    if(r.toit&&r.toit!=='plat'&&(k+0.5)*res>zToit((i+0.5)*res,(j+0.5)*res,r)){G.solid[c]=1;G.wall[c]=1;} /* toiture */
   }
   for(const m of state.mobilier){
     const i0=Math.max(0,Math.floor(m.x/res)),i1=Math.min(nx-1,Math.floor((m.x+m.L)/res));
@@ -822,7 +852,7 @@ function buildGrid(){
     if(j===0||G.wall[idx(i,j-1,k)])G.bndFy0[c]=1;
     if(j===ny-1||G.wall[idx(i,j+1,k)])G.bndFy1[c]=1;
     if(k===0)G.bndFz0[c]=1;
-    if(k===nz-1)G.bndFz1[c]=1;
+    if(k===nz-1||G.wall[idx(i,j,k+1)])G.bndFz1[c]=1;
   }
   G.fx=new Float64Array((nx+1)*ny*nz);
   G.fy=new Float64Array(nx*(ny+1)*nz);
@@ -942,6 +972,10 @@ function computeSources(){
     if(q>0&&wd.cells.length)wd.cells.forEach(c=>{G.S[c]+=q/wd.cells.length/vol;G.dirMask[c]=1;G.dirValT[c]=Text;});
   }
   G.Qtot=Qtot;G.Qinf=Qinf;G.volRoom=(G.area!=null?G.area:polyArea(polyOf(r)))*r.H;
+  /* toiture inclinée : volume réel = somme des cellules fluides (la pente réduit le volume sous toiture) */
+  if(r.toit&&r.toit!=='plat'){let v=0;for(let c=0;c<G.N;c++)if(!G.solid[c])v+=G.res*G.res*G.res;G.volRoom=v;}
+  /* toiture inclinée : volume réel = somme des cellules fluides (la pente réduit le volume sous toiture) */
+  if(r.toit&&r.toit!=='plat'){let v=0;for(let c=0;c<G.N;c++)if(!G.solid[c])v+=G.res*G.res*G.res;G.volRoom=v;}
   G.tauN=G.volRoom/Math.max(Qout,1e-9);
   G.ACH=3600/G.tauN;
 }
@@ -990,6 +1024,7 @@ function solvePoissonField(rhs,useFaces,maxIt,tol){
     for(let c=0;c<G.N;c++)if(!G.solid[c]){m+=p[c];n++;}
     if(n>0){m/=n;for(let c=0;c<G.N;c++)if(!G.solid[c])p[c]-=m;}
     if(it%100===99){
+      if(G._pf)postP(G._pf[0]+(G._pf[1]-G._pf[0])*(it+1)/maxIt,G._pfM||convStage);
       let rmax=0;
       for(const [i,j,k] of rb.red){const rr=Math.abs(lapRes(p,rhs,i,j,k,useFaces));if(rr>rmax)rmax=rr;}
       for(const [i,j,k] of rb.black){const rr=Math.abs(lapRes(p,rhs,i,j,k,useFaces));if(rr>rmax)rmax=rr;}
@@ -1042,7 +1077,7 @@ function addJets(){
       const d=Math.hypot(p0[0]-(e.A[0]+e.dx*t),p0[1]-(e.A[1]+e.dy*t));
       walls.push({n:[-e.out[0],-e.out[1],0],dist:d});
     }
-    walls.push({n:[0,0,1],dist:p0[2]},{n:[0,0,-1],dist:r.H-p0[2]});
+    walls.push({n:[0,0,1],dist:p0[2]},{n:[0,0,-1],dist:(r.toit&&r.toit!=='plat')?zToit(p0[0],p0[1],r)-p0[2]:r.H-p0[2]});
     let coanda=null;
     for(const w of walls){
       if(w.dist<2*res && Math.abs(d0[0]*w.n[0]+d0[1]*w.n[1]+d0[2]*w.n[2])<0.34){
@@ -1284,6 +1319,7 @@ function solveTransport(mode,maxIt,tol){
       dmax=Math.max(dmax,transportStep(a,c,i,j,k,res,dir,ext,D,isT,hWall,rhocp));
     }
     if(it%200===199){
+      if(G._pf)postP(G._pf[0]+(G._pf[1]-G._pf[0])*(it+1)/maxIt,G._pfM||convStage);
       G.lastConv={stage:convStage,it:it+1,res:dmax};
       if(dmax<tol){if(++okCount>=5)break;}
       else okCount=0;
@@ -1500,12 +1536,13 @@ function buildStreamlines(){
 }
 /* --- Orchestration --- */
 let solving=false,paused=false,stopFlag=false,_worker=null;
+let _solveT0=0;
 
 /* Construit le code du Web Worker inline (Blob) à partir des fonctions du moteur
    sérialisées via .toString() — zéro duplication de code, compatible file://. */
 function buildWorkerCode(){
   const fns=[
-    mulberry32,clamp,fmt,esc,
+    mulberry32,clamp,fmt,esc,zToit,postP,
     polyOf,polySignedArea,ensureCCW,polyArea,bboxOf,pointInPoly,edgeOf,nearestOnPoly,
     effAire,v0Of,v0Eff,sCoreOf,dirVec,posOf,slotAxes,dirOf,
     idx,fxi,fyi,fzi,
@@ -1535,30 +1572,31 @@ function buildWorkerCode(){
     +'    const post=(o)=>self.postMessage(o);\n'
     +'    const checkPause=async()=>{while(paused&&!stopFlag){await new Promise(r=>setTimeout(r,120));}if(stopFlag)throw new Error("Résolution interrompue.");};\n'
     +'    const convLines=[];\n'
-    +'    const stage=(label,fn)=>{convStage=label;fn();if(G.lastConv)convLines.push(label+" : "+G.lastConv.it+" it, résidu "+G.lastConv.res.toExponential(1));};\n'
+    +'    const stage=(label,fn,f0,f1)=>{convStage=label;if(f0!=null){G._pf=[f0,f1];G._pfM=label+"…";}fn();G._pf=null;if(G.lastConv)convLines.push(label+" : "+G.lastConv.it+" it, résidu "+G.lastConv.res.toExponential(1));};\n'
     +'    post({type:"progress",f:0.02,msg:"Construction de la grille…"});\n'
     +'    buildGrid();buildWindowData();computeSources();buildHeatSources();\n'
     +'    await checkPause();post({type:"progress",f:0.08,msg:"Champ potentiel (Poisson)…"});\n'
-    +'    let phi;stage("potentiel",()=>{phi=solvePoissonField(G.S,false,maxIt1,tol1);});\n'
+    +'    let phi;stage("potentiel",()=>{phi=solvePoissonField(G.S,false,maxIt1,tol1);},0.08,0.20);\n'
     +'    vFromPhi(phi);\n'
     +'    await checkPause();post({type:"progress",f:0.20,msg:"Jets analytiques…"});\n'
     +'    addJets();\n'
     +'    await checkPause();post({type:"progress",f:0.32,msg:"Projection de Helmholtz…"});\n'
-    +'    stage("projection",()=>{project(maxIt1,tol1);});\n'
+    +'    stage("projection",()=>{project(maxIt1,tol1);},0.32,0.40);\n'
     +'    cellVel();distParoi();computeNuT();\n'
-    +'    if(simP.wake){await checkPause();post({type:"progress",f:0.40,msg:"Sillage des obstacles (phase 3)…"});addWakes();stage("projection sillage",()=>{project(maxIt1,tol1);});cellVel();computeNuT();}\n'
+    +'    if(simP.wake){await checkPause();post({type:"progress",f:0.40,msg:"Sillage des obstacles (phase 3)…"});addWakes();stage("projection sillage",()=>{project(maxIt1,tol1);},0.40,0.45);cellVel();computeNuT();}\n'
     +'    await checkPause();post({type:"progress",f:0.45,msg:"Âge de l’air (permanent)…"});\n'
-    +'    let ageN;stage("âge",()=>{ageN=solveTransport("age",maxIt1,tol1);});\n'
+    +'    let ageN;stage("âge",()=>{ageN=solveTransport("age",maxIt1,tol1);},0.45,0.58);\n'
     +'    await checkPause();post({type:"progress",f:0.58,msg:"Température (permanent)…"});\n'
-    +'    let tempN;stage("température",()=>{tempN=solveTransport("T",maxIt1,tol1);});\n'
+    +'    let tempN;stage("température",()=>{tempN=solveTransport("T",maxIt1,tol1);},0.58,0.70);\n'
     +'    const nC=fast?2:clamp(Math.round(simP.nCoupl||2),2,8);\n'
     +'    for(let p=2;p<=nC;p++){\n'
-    +'      await checkPause();post({type:"progress",f:0.70+0.24*(p-1)/nC,msg:"Couplage flottabilité (passe "+p+"/"+nC+")…"});\n'
+    +'      const f0p=0.70+0.24*(p-1)/nC,dF=0.24/nC;\n'
+    +'      await checkPause();post({type:"progress",f:f0p,msg:"Couplage flottabilité (passe "+p+"/"+nC+")…"});\n'
     +'      addBuoyancy(tempN);\n'
-    +'      stage("projection "+p,()=>{project(maxIt1,tol1);});\n'
+    +'      stage("projection "+p,()=>{project(maxIt1,tol1);},f0p,f0p+0.5*dF);\n'
     +'      cellVel();computeNuT();\n'
-    +'      await checkPause();stage("âge "+p,()=>{ageN=solveTransport("age",maxIt1,tol1);});\n'
-    +'      stage("température "+p,()=>{tempN=solveTransport("T",maxIt1,tol1);});\n'
+    +'      await checkPause();stage("âge "+p,()=>{ageN=solveTransport("age",maxIt1,tol1);},f0p+0.5*dF,f0p+0.8*dF);\n'
+    +'      stage("température "+p,()=>{tempN=solveTransport("T",maxIt1,tol1);},f0p+0.8*dF,f0p+dF);\n'
     +'    }\n'
     +'    sim={age:ageN,temp:tempN,streams:[],conv:convLines.slice(),warn:(G.warn||[]).slice()};\n'
     +'    computeResults();\n'
@@ -1580,6 +1618,7 @@ function buildWorkerCode(){
 function setP(f,t){$('#progressBar>div').style.width=Math.round(f*100)+'%';$('#progress').textContent=t;}
 /* Lance le worker sur UNE pièce et renvoie {G, sim} — ne touche pas à l'état global */
 function solvePiece(piece){
+  _solveT0=performance.now();
   return new Promise((resolve,reject)=>{
     const code=buildWorkerCode();
     const blob=new Blob([code],{type:'application/javascript'});
@@ -1588,7 +1627,15 @@ function solvePiece(piece){
     URL.revokeObjectURL(url);
     _worker.onmessage=(e)=>{
       const d=e.data;
-      if(d.type==='progress'){setP(d.f,d.msg);}
+      if(d.type==='progress'){
+        let t=d.msg;
+        if(d.f>0.02&&d.f<1&&_solveT0){
+          const el=(performance.now()-_solveT0)/1000;
+          const eta=el*(1-d.f)/Math.max(0.03,d.f);
+          if(el>2)t+=' — reste ≈ '+(eta<90?Math.max(3,Math.round(eta))+' s':fmt(eta/60,0)+' min');
+        }
+        setP(d.f,t);
+      }
       else if(d.type==='done'){const w=_worker;_worker=null;w.terminate();resolve(d);}
       else if(d.type==='error'){const w=_worker;_worker=null;w.terminate();reject(new Error(d.message));}
     };
@@ -1964,6 +2011,15 @@ function drawOverlay(ctx,W,H,tranche,g){
   ctx.strokeStyle='#5b6b80';ctx.lineWidth=2;ctx.beginPath();
   poly.forEach((p,i)=>{const X=px(p[0]),Y=py(p[1]);if(i===0)ctx.moveTo(X,Y);else ctx.lineTo(X,Y);});
   ctx.closePath();ctx.stroke();
+  /* ligne de faîtage / sens de la pente (toiture) */
+  if(r.toit==='deuxpents'||r.toit==='monopente'){
+    ctx.save();ctx.strokeStyle='#c8d4e4';ctx.lineWidth=1.5;ctx.setLineDash([7,5]);ctx.beginPath();
+    if(r.toit==='deuxpents'){const ym=(bb.y0+bb.y1)/2;ctx.moveTo(px(bb.x0),py(ym));ctx.lineTo(px(bb.x1),py(ym));}
+    else{const ym=(bb.y0+bb.y1)/2;ctx.moveTo(px((bb.x0+bb.x1)/2),py(bb.y0));ctx.lineTo(px((bb.x0+bb.x1)/2),py(bb.y1));ctx.setLineDash([]);ctx.moveTo(px((bb.x0+bb.x1)/2)-7,py(bb.y0)+14);ctx.lineTo(px((bb.x0+bb.x1)/2),py(bb.y0));ctx.lineTo(px((bb.x0+bb.x1)/2)+7,py(bb.y0)+14);}
+    ctx.stroke();ctx.restore();
+    ctx.fillStyle='#c8d4e4';ctx.font='10px sans-serif';ctx.textAlign='center';
+    ctx.fillText(r.toit==='deuxpents'?'faîtage (hauteur '+fmt(Math.max(r.H,r.Hr||r.H*1.5),1)+' m)':'pente montante →',px((bb.x0+bb.x1)/2),(r.toit==='deuxpents'?py((bb.y0+bb.y1)/2):py(bb.y0))-8);
+  }
   ctx.fillStyle='#9fb0c3';ctx.font='11px sans-serif';ctx.textAlign='left';ctx.textBaseline='alphabetic';
   ctx.fillText(fmt(bb.x0,1)+','+fmt(bb.y0,1),px(bb.x0)-4,H-46);ctx.fillText(fmt(bb.x1-bb.x0,1)+' m',px(bb.x1)-24,py(bb.y1)+16);ctx.fillText(fmt(bb.y1-bb.y0,1)+' m',px(bb.x0)-36,py(bb.y0)+10);
   if(!r.poly){
@@ -2127,6 +2183,46 @@ function draw3DScene(ctx,w,h,camObj,opts){
     ctx.beginPath();ctx.moveTo(A[0],A[1]);ctx.lineTo(B[0],B[1]);ctx.lineTo(C[0],C[1]);ctx.lineTo(D2[0],D2[1]);ctx.closePath();
     ctx.fillStyle='rgba(56,78,108,'+(0.30+0.35*shade)+')';ctx.fill();
     ctx.strokeStyle='#3d4c63';ctx.lineWidth=1;ctx.stroke();
+  }
+  /* 2a) toiture non rectangulaire : pentes translucides + pignons (combles) */
+  if(r.toit==='deuxpents'||r.toit==='monopente'){
+    const x0=bb.x0,x1=bb.x1,y0=bb.y0,y1=bb.y1,ym=(y0+y1)/2;
+    const Hr=Math.max(r.H,r.Hr||r.H*1.5);
+    const slopes=r.toit==='deuxpents'?[
+      [[x0,y0,r.H],[x1,y0,r.H],[x1,ym,Hr],[x0,ym,Hr]],
+      [[x0,ym,Hr],[x1,ym,Hr],[x1,y1,r.H],[x0,y1,r.H]]
+    ]:[[[x0,y0,r.H],[x1,y0,r.H],[x1,y1,Hr],[x0,y1,Hr]]];
+    const roofs=[];
+    for(const s of slopes){
+      const u=[s[1][0]-s[0][0],s[1][1]-s[0][1],s[1][2]-s[0][2]],v2=[s[3][0]-s[0][0],s[3][1]-s[0][1],s[3][2]-s[0][2]];
+      let n=[u[1]*v2[2]-u[2]*v2[1],u[2]*v2[0]-u[0]*v2[2],u[0]*v2[1]-u[1]*v2[0]];
+      const nl=Math.hypot(n[0],n[1],n[2])||1;n=[n[0]/nl,n[1]/nl,n[2]/nl];
+      if(n[2]<0)n=[-n[0],-n[1],-n[2]]; /* normale vers le haut */
+      const fcx=(s[0][0]+s[1][0]+s[2][0]+s[3][0])/4,fcy=(s[0][1]+s[1][1]+s[2][1]+s[3][1])/4,fcz=(s[0][2]+s[1][2]+s[2][2]+s[3][2])/4;
+      const depth=-((fcx-cx)*camDir[0]+(fcy-cy)*camDir[1]+(fcz-cz)*camDir[2]);
+      const sh=0.5+0.5*Math.max(0,n[0]*LIGHT[0]+n[1]*LIGHT[1]+n[2]*LIGHT[2]);
+      roofs.push({pts:s.map(p=>P(p[0],p[1],p[2])),depth:depth,sh:sh});
+    }
+    /* pignons : triangles verticaux aux extrémités du faîtage (axe X) */
+    const pignons=[
+      {n:-1,tri:[[x0,y0,r.H],[x0,ym,Hr],[x0,y1,r.H]]},
+      {n:1,tri:[[x1,y0,r.H],[x1,ym,Hr],[x1,y1,r.H]]}
+    ];
+    if(r.toit==='monopente')pignons[0].tri=[[x0,y0,r.H],[x0,y1,r.H],[x0,y1,Hr]],pignons[1].tri=[[x1,y0,r.H],[x1,y1,r.H],[x1,y1,Hr]];
+    for(const pg of pignons){
+      const facing=pg.n*camDir[0];
+      if(facing>=-0.03)continue; /* on ne dessine que les pignons dont on voit l'intérieur */
+      const sh=0.5+0.5*Math.max(0,pg.n*LIGHT[0]+0.25);
+      roofs.push({pts:pg.tri.map(p=>P(p[0],p[1],p[2])),depth:pg.n<0?1:-1,sh:sh});
+    }
+    roofs.sort((a,b)=>b.depth-a.depth);
+    for(const rf of roofs){
+      ctx.beginPath();ctx.moveTo(rf.pts[0][0],rf.pts[0][1]);
+      for(let q=1;q<rf.pts.length;q++)ctx.lineTo(rf.pts[q][0],rf.pts[q][1]);
+      ctx.closePath();
+      ctx.fillStyle='rgba(96,114,146,'+(0.34+0.30*rf.sh)+')';ctx.fill();
+      ctx.strokeStyle='#4a5b74';ctx.lineWidth=1;ctx.stroke();
+    }
   }
   /* 2b) fenêtres : rectangles ambrés sur les bords visibles */
   for(const w2 of (state.windows||[])){

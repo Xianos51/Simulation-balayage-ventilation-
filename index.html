@@ -276,7 +276,7 @@ function montageLabel(m){
 }
 const FACE_LABEL={'x+':'face +x (est)','x-':'face −x (ouest)','y+':'face +y (nord)','y-':'face −y (sud)','z+':'face supérieure (dessus, souffle vers le haut)'};
 
-const APP_VERSION='2026-12-01d';
+const APP_VERSION='2026-12-02a';
 const $=s=>document.querySelector(s);
 const PRESETS={
   'Table':{L:1.6,l:0.8,H:0.75},'Bureau':{L:1.4,l:0.7,H:0.75},'Chaise':{L:0.45,l:0.45,H:0.9},
@@ -875,6 +875,7 @@ function buildGrid(){
   const Hmax=Math.max(r.H,r.Hr||r.H); /* toiture : nz couvre le faîtage */
   const nx=Math.max(4,Math.ceil(bb.x1/res)),ny=Math.max(4,Math.ceil(bb.y1/res)),nz=Math.max(3,Math.round(Hmax/res));
   G.nx=nx;G.ny=ny;G.nz=nz;G.res=res;G.N=nx*ny*nz;G.Hmax=Hmax;
+  G.rb=null;G._pdN=null;G._pdF=null;G._projGuess=null; /* caches du solveur invalidés */
   G.poly=poly;G.area=polyArea(poly);G.bbox=bb;
   G.solid=new Uint8Array(G.N);
   G.wall=new Uint8Array(G.N); /* cellules solides = "dehors du polygone" (vrai mur) vs mobilier */
@@ -1062,16 +1063,59 @@ function rbLists(){
   G.rb={red:red,black:black};
   return G.rb;
 }
-function solvePoissonField(rhs,useFaces,maxIt,tol){
-  const p=new Float64Array(G.N);
+function poissonData(useFaces){
+  const key=useFaces?'_pdF':'_pdN';
+  if(G[key])return G[key];
   const rb=rbLists();
+  const res=G.res;
+  const build=(list)=>{
+    const nc=list.length;
+    const cells=new Uint32Array(nc),nb=new Int32Array(nc*6).fill(-1),ng=new Uint8Array(nc),gt=new Float64Array(nc);
+    for(let n=0;n<nc;n++){
+      const i=list[n][0],j=list[n][1],k=list[n][2];
+      const c=idx(i,j,k);cells[n]=c;let ngs=0,gtv=0;
+      /* x- */ if(i>0){const q=idx(i-1,j,k);if(G.solid[q])ngs++;else nb[6*n]=q;}else{ngs++;if(useFaces)gtv-=res*G.fx[fxi(i,j,k)];}
+      /* x+ */ if(i<G.nx-1){const q=idx(i+1,j,k);if(G.solid[q])ngs++;else nb[6*n+1]=q;}else{ngs++;if(useFaces)gtv+=res*G.fx[fxi(i+1,j,k)];}
+      /* y- */ if(j>0){const q=idx(i,j-1,k);if(G.solid[q])ngs++;else nb[6*n+2]=q;}else{ngs++;if(useFaces)gtv-=res*G.fy[fyi(i,j,k)];}
+      /* y+ */ if(j<G.ny-1){const q=idx(i,j+1,k);if(G.solid[q])ngs++;else nb[6*n+3]=q;}else{ngs++;if(useFaces)gtv+=res*G.fy[fyi(i,j+1,k)];}
+      /* z- */ if(k>0){const q=idx(i,j,k-1);if(G.solid[q])ngs++;else nb[6*n+4]=q;}else{ngs++;if(useFaces)gtv-=res*G.fz[fzi(i,j,k)];}
+      /* z+ */ if(k<G.nz-1){const q=idx(i,j,k+1);if(G.solid[q])ngs++;else nb[6*n+5]=q;}else{ngs++;if(useFaces)gtv+=res*G.fz[fzi(i,j,k+1)];}
+      ng[n]=6-ngs;gt[n]=gtv;
+    }
+    return{cells:cells,nb:nb,ng:ng,gt:gt};
+  };
+  G[key]={red:build(rb.red),black:build(rb.black)};
+  return G[key];
+}
+function solvePoissonField(rhs,useFaces,maxIt,tol,p0){
+  const p=p0?Float64Array.from(p0):new Float64Array(G.N);
+  const PD=poissonData(useFaces);
+  const rb=rbLists();
+  const res2=G.res*G.res;
+  /* SOR : omega optimal approché (grille équivalente 1D de plus grande dimension) */
+  const nmax=Math.max(G.nx,G.ny,G.nz),rom=Math.cos(Math.PI/nmax);
+  const om=Math.min(1.95,2/(1+Math.sqrt(1-rom*rom)));
+  const sweep=(pd)=>{
+    const nc=pd.cells.length,nb=pd.nb,ng=pd.ng,gt=pd.gt;
+    for(let n=0;n<nc;n++){
+      const c=pd.cells[n];const b=6*n;let sum=gt[n];
+      let q=nb[b];if(q>=0)sum+=p[q];
+      q=nb[b+1];if(q>=0)sum+=p[q];
+      q=nb[b+2];if(q>=0)sum+=p[q];
+      q=nb[b+3];if(q>=0)sum+=p[q];
+      q=nb[b+4];if(q>=0)sum+=p[q];
+      q=nb[b+5];if(q>=0)sum+=p[q];
+      const pn=(sum-res2*rhs[c])/ng[n];
+      p[c]+=(pn-p[c])*om;
+    }
+  };
   for(let it=0;it<maxIt;it++){
-    for(const [i,j,k] of rb.red)gsPoisson(p,rhs,i,j,k,useFaces);
-    for(const [i,j,k] of rb.black)gsPoisson(p,rhs,i,j,k,useFaces);
-    let m=0,n=0;
-    for(let c=0;c<G.N;c++)if(!G.solid[c]){m+=p[c];n++;}
-    if(n>0){m/=n;for(let c=0;c<G.N;c++)if(!G.solid[c])p[c]-=m;}
+    sweep(PD.red);sweep(PD.black);
     if(it%100===99){
+      /* Neumann pur : retrait de la moyenne à chaque contrôle de résidu (drift négligeable entre deux) */
+      let m=0,n=0;
+      for(let c=0;c<G.N;c++)if(!G.solid[c]){m+=p[c];n++;}
+      if(n>0){m/=n;for(let c=0;c<G.N;c++)if(!G.solid[c])p[c]-=m;}
       let rmax=0;
       for(const [i,j,k] of rb.red){const rr=Math.abs(lapRes(p,rhs,i,j,k,useFaces));if(rr>rmax)rmax=rr;}
       for(const [i,j,k] of rb.black){const rr=Math.abs(lapRes(p,rhs,i,j,k,useFaces));if(rr>rmax)rmax=rr;}
@@ -1276,7 +1320,10 @@ function project(maxIt,tol){
   const dv=divOfFaces();
   const rhs=new Float64Array(G.N);
   for(let c=0;c<G.N;c++)rhs[c]=dv[c]-G.S[c];
-  const p=solvePoissonField(rhs,true,maxIt,tol);
+  /* Warm start : réutilise la solution de la projection précédente (passe de couplage n-1) —
+     la perturbation de flottabilité est faible, la convergence part très près de la solution. */
+  const p=solvePoissonField(rhs,true,maxIt,tol,G._projGuess);
+  G._projGuess=p;
   for(let k=0;k<nz;k++)for(let j=0;j<ny;j++)for(let i=1;i<nx;i++){
     const a=idx(i-1,j,k),b=idx(i,j,k);
     if(G.solid[a]||G.solid[b]){G.fx[fxi(i,j,k)]=0;continue;}
@@ -1343,39 +1390,50 @@ function computeNuT(){
 /* --- Transport scalaire permanent upwind : div(v*a) - a*S*res - div(D grad a)*res = rhs*res
        mode 'age' : rhs=1, Dirichlet=0 ; mode 'T' : rhs=flux paroissaux, Dirichlet=Tsouf
        Fix Dirichlet : face adjacente à une cellule Dirichlet -> a_up=dirVal et D_face=0 --- */
-function solveTransport(mode,maxIt,tol){
+function solveTransport(mode,maxIt,tol,p0){
   const {nx,ny,nz}=G,res=G.res;
-  const a=new Float64Array(G.N);
   const dir=G.dirMask,ext=G.extMask,D=G.nuT;
   const isT=mode==='T';
-  if(isT){a.fill(state.room.Tamb);for(let c=0;c<G.N;c++)if(dir[c])a[c]=G.dirValT[c];}
-  else a.fill(0);
+  /* p0 : warm start depuis la passe de couplage précédente (repart près de la solution) */
+  const a=p0?Float64Array.from(p0):new Float64Array(G.N);
+  if(!p0){if(isT){a.fill(state.room.Tamb);for(let c=0;c<G.N;c++)if(dir[c])a[c]=G.dirValT[c];}else a.fill(0);}
+  else{for(let c=0;c<G.N;c++)if(dir[c])a[c]=isT?G.dirValT[c]:0;}
   const rhocp=1206;
   const hWall=((state.sim.hWall==null?2:state.sim.hWall))+(state.sim.rad?5.5:0);
+  /* Tolérance adaptée à la grandeur (l'unité diffère : secondes pour l'âge, °C pour T).
+     1e-3 s sur un âge de l'ordre de 1e3 s = 1e-6 relatif — largement au-delà de la précision
+     utile ; l'ancienne tolérance absolue 1e-7 rendait la convergence inatteignable en maille
+     fine (plafond maxIt, calcul purement perdu). */
+  const tolEff=isT?1e-4:1e-3;
   const rb=rbLists();
-  let okCount=0;
+  let okCount=0,prevD=Infinity,omT=1.25;
   for(let it=0;it<maxIt;it++){
     let dmax=0;
     for(const [i,j,k] of rb.red){
       const c=idx(i,j,k);
       if(dir[c])continue;
-      dmax=Math.max(dmax,transportStep(a,c,i,j,k,res,dir,ext,D,isT,hWall,rhocp));
+      dmax=Math.max(dmax,transportStep(a,c,i,j,k,res,dir,ext,D,isT,hWall,rhocp,omT));
     }
     for(const [i,j,k] of rb.black){
       const c=idx(i,j,k);
       if(dir[c])continue;
-      dmax=Math.max(dmax,transportStep(a,c,i,j,k,res,dir,ext,D,isT,hWall,rhocp));
+      dmax=Math.max(dmax,transportStep(a,c,i,j,k,res,dir,ext,D,isT,hWall,rhocp,omT));
     }
     if(it%200===199){
-      if(G._pf)postP(G._pf[0]+(G._pf[1]-G._pf[0])*Math.min(1,(it+1)/G._pf[2]),G._pfM||convStage,{it:it+1,maxIt:maxIt,res:dmax,tol:tol,f1:G._pf[1]});
+      if(G._pf)postP(G._pf[0]+(G._pf[1]-G._pf[0])*Math.min(1,(it+1)/G._pf[2]),G._pfM||convStage,{it:it+1,maxIt:maxIt,res:dmax,tol:tolEff,f1:G._pf[1]});
       G.lastConv={stage:convStage,it:it+1,res:dmax};
-      if(dmax<tol){if(++okCount>=5)break;}
+      /* SOR adaptatif : on n'accélère que si le résidu décroit franchement,
+         on revient au Gauss-Seidel pur (ω=1) à la moindre remontée. */
+      if(dmax<prevD*0.98)omT=Math.min(1.7,omT+0.08);
+      else if(dmax>prevD)omT=Math.max(1.0,omT-0.35);
+      prevD=dmax;
+      if(dmax<tolEff){if(++okCount>=3)break;}
       else okCount=0;
     }
   }
   return a;
 }
-function transportStep(a,c,i,j,k,res,dir,ext,D,isT,hWall,rhocp){
+function transportStep(a,c,i,j,k,res,dir,ext,D,isT,hWall,rhocp,omT){
   const {nx,ny,nz}=G;
   {
       const c=idx(i,j,k);
@@ -1409,7 +1467,7 @@ function transportStep(a,c,i,j,k,res,dir,ext,D,isT,hWall,rhocp){
         num+=res;
       }
       den-=G.S[c]*res;
-      if(den>1e-12){const an=num/den;const dd=Math.abs(an-a[c]);a[c]=an;return dd;}
+      if(den>1e-12){const an=num/den;const dd=Math.abs(an-a[c]);a[c]+=(an-a[c])*(omT||1);return dd;}
       return 0;
   }
 }
@@ -1595,7 +1653,7 @@ function buildWorkerCode(){
     effAire,v0Of,v0Eff,sCoreOf,dirVec,posOf,slotAxes,dirOf,
     idx,fxi,fyi,fzi,
     buildGrid,buildWindowData,spreadCells,nearestFluid,computeSources,buildHeatSources,
-    gsPoisson,lapRes,rbLists,solvePoissonField,vFromPhi,
+    gsPoisson,lapRes,rbLists,poissonData,solvePoissonField,vFromPhi,
     addWakes,
     addJets,divOfFaces,project,cellVel,distParoi,computeNuT,
     solveTransport,transportStep,addBuoyancy,checkConnectivity,
@@ -1606,7 +1664,7 @@ function buildWorkerCode(){
     +'let state=null;const G={};let sim=null;let convStage="";let RNG=mulberry32(42);let stopFlag=false;let paused=false;\n'
     +src+'\n'
     +'self.onmessage=async function(e){\n'
-    +'  const d=e.data;\n'
+    +'  const d=e.data;const post=(o)=>self.postMessage(o);\n'
     +'  if(d.cmd==="stop"){stopFlag=true;return;}\n'
     +'  if(d.cmd==="pause"){paused=true;return;}\n'
     +'  if(d.cmd==="resume"){paused=false;return;}\n'
@@ -1617,37 +1675,38 @@ function buildWorkerCode(){
     +'    const simP=state.sim;\n'
     +'    const fast=d.cmd==="preview";\n'
     +'    const maxIt1=fast?1500:simP.maxIt,tol1=fast?3e-4:1e-7;\n'
-    +'    const post=(o)=>self.postMessage(o);\n'
     +'    const checkPause=async()=>{while(paused&&!stopFlag){await new Promise(r=>setTimeout(r,120));}if(stopFlag)throw new Error("Résolution interrompue.");};\n'
     +'    const convLines=[];\n'
     +'    const stage=(label,fn,f0,f1,itExp)=>{convStage=label;if(f0!=null){G._pf=[f0,f1,itExp||2000];G._pfM=label+"…";}fn();G._pf=null;if(G.lastConv)convLines.push(label+" : "+G.lastConv.it+" it, résidu "+G.lastConv.res.toExponential(1));};\n'
     +'    /* Poids calibrés sur les itérations réellement nécessaires (grille 24×16×17 : potentiel 1700 it, projection 2200, âge 14400, température 4400) — évite une ETA qui grimpe puis chute */\n'
-    +'    const kN=G.N/6528;\n'
+    /* kC : les itérations de convergence croissent en (h0/h)^2, i.e. kN^(2/3) en nb de cellules
+       — le scaling linéaire kN plafonnait la barre très tôt sur les grilles fines. */
+    +'    const kC=Math.pow(G.N/6528,2/3);\n'
     +'    post({type:"progress",f:0.02,msg:"Construction de la grille…"});\n'
     +'    buildGrid();buildWindowData();computeSources();buildHeatSources();\n'
     +'    await checkPause();post({type:"progress",f:0.02,msg:"Champ potentiel (Poisson)… — grille : "+(G.N>=10000?(Math.round(G.N/1000)+" 000"):G.N)+" cellules"});\n'
-    +'    let phi;stage("potentiel",()=>{phi=solvePoissonField(G.S,false,maxIt1,tol1);},0.02,0.06,2000*kN);\n'
+    +'    let phi;stage("potentiel",()=>{phi=solvePoissonField(G.S,false,maxIt1,tol1);},0.02,0.06,2000*kC);\n'
     +'    vFromPhi(phi);\n'
     +'    await checkPause();post({type:"progress",f:0.06,msg:"Jets analytiques…"});\n'
     +'    addJets();\n'
     +'    await checkPause();post({type:"progress",f:0.06,msg:"Projection de Helmholtz…"});\n'
-    +'    stage("projection",()=>{project(maxIt1,tol1);},0.06,0.11,2600*kN);\n'
+    +'    stage("projection",()=>{project(maxIt1,tol1);},0.06,0.11,2600*kC);\n'
     +'    cellVel();distParoi();computeNuT();\n'
-    +'    if(simP.wake){await checkPause();post({type:"progress",f:0.11,msg:"Sillage des obstacles (phase 3)…"});addWakes();stage("projection sillage",()=>{project(maxIt1,tol1);},0.11,0.16,2600*kN);cellVel();computeNuT();}\n'
+    +'    if(simP.wake){await checkPause();post({type:"progress",f:0.11,msg:"Sillage des obstacles (phase 3)…"});addWakes();stage("projection sillage",()=>{project(maxIt1,tol1);},0.11,0.16,2600*kC);cellVel();computeNuT();}\n'
     +'    const fw=simP.wake?0.05:0;\n'
     +'    await checkPause();post({type:"progress",f:0.11+fw,msg:"Âge de l’air (permanent)…"});\n'
-    +'    let ageN;stage("âge",()=>{ageN=solveTransport("age",maxIt1,tol1);},0.11+fw,0.45+fw,17000*kN);\n'
+    +'    let ageN;stage("âge",()=>{ageN=solveTransport("age",maxIt1,tol1);},0.11+fw,0.45+fw,17000*kC);\n'
     +'    await checkPause();post({type:"progress",f:0.45+fw,msg:"Température (permanent)…"});\n'
-    +'    let tempN;stage("température",()=>{tempN=solveTransport("T",maxIt1,tol1);},0.45+fw,0.55+fw,5200*kN);\n'
+    +'    let tempN;stage("température",()=>{tempN=solveTransport("T",maxIt1,tol1);},0.45+fw,0.55+fw,5200*kC);\n'
     +'    const nC=fast?2:clamp(Math.round(simP.nCoupl||2),2,8);\n'
     +'    for(let p=2;p<=nC;p++){\n'
     +'      const f0p=0.55+fw+(0.45-fw)*(p-2)/(nC-1),dP=(0.45-fw)/(nC-1);\n'
     +'      await checkPause();post({type:"progress",f:f0p,msg:"Couplage flottabilité (passe "+p+"/"+nC+")…"});\n'
     +'      addBuoyancy(tempN);\n'
-    +'      stage("projection "+p,()=>{project(maxIt1,tol1);},f0p,f0p+0.08*dP,2600*kN);\n'
+    +'      stage("projection "+p,()=>{project(maxIt1,tol1);},f0p,f0p+0.08*dP,2600*kC);\n'
     +'      cellVel();computeNuT();\n'
-    +'      await checkPause();stage("âge "+p,()=>{ageN=solveTransport("age",maxIt1,tol1);},f0p+0.08*dP,f0p+0.78*dP,17000*kN);\n'
-    +'      stage("température "+p,()=>{tempN=solveTransport("T",maxIt1,tol1);},f0p+0.78*dP,f0p+dP,5200*kN);\n'
+    +'      await checkPause();stage("âge "+p,()=>{ageN=solveTransport("age",maxIt1,tol1,ageN);},f0p+0.08*dP,f0p+0.78*dP,17000*kC);\n'
+    +'      stage("température "+p,()=>{tempN=solveTransport("T",maxIt1,tol1,tempN);},f0p+0.78*dP,f0p+dP,5200*kC);\n'
     +'    }\n'
     +'    sim={age:ageN,temp:tempN,streams:[],conv:convLines.slice(),warn:(G.warn||[]).slice()};\n'
     +'    computeResults();\n'
@@ -1930,12 +1989,15 @@ function fieldScale(g){
   G[key]={lo:0,hi:hi};G[keyFor]=sim;
   return G[key];
 }
-/* t normalisé 0..1 pour la carte de couleur (partagé CPU / GPU) */
+/* t normalisé 0..1 pour la carte de couleur (partagé CPU / GPU)
+   Vitesse : compression gamma (√) — les vitesses d'ambiance (0,02-0,15 m/s) s'écrasent
+   dans le premier quart de la rampe linéaire 0→P95 (tout bleu à l'écran) alors que les
+   gradients y sont bien réels ; l'exposant 0,45 les étale sans changer la légende. */
 function tOf(g,v){
   if(g==='balayage')return clamp(v/fieldScale('balayage').hi,0,1);
   if(g==='age')return clamp(v/Math.max(sim&&G.tauN?2*G.tauN/60:10,1),0,1);
   if(g==='temp'){const ts=tempScale();return clamp((v-ts.lo)/(ts.hi-ts.lo),0,1);}
-  return clamp(v/fieldScale('vit').hi,0,1);
+  return clamp(Math.pow(Math.max(v,0)/fieldScale('vit').hi,0.45),0,1);
 }
 /* Échelle commune à toutes les grandeurs : BLEU = froid/petit/faible, ROUGE = chaud/grand/élevé */
 const RAMP=[[37,99,235],[34,211,238],[52,211,153],[250,204,21],[239,68,68]];
@@ -1964,7 +2026,7 @@ function glRenderer(cv){
       +'void main(){vec2 px=vUv*vec2(uW,uH);vec2 room=(px-uOrg)/uS+uBase;\n'
       +'if(room.x<0.0||room.y<0.0||room.x>uN.x*uRes||room.y>uN.y*uRes){gl_FragColor=vec4(0.043,0.071,0.125,1.0);return;}\n'
       +'vec2 cell=floor(room/uRes);vec2 uv=(cell+0.5)/uN;vec4 s=texture2D(uTex,uv);\n'
-      +'if(s.a<0.5){gl_FragColor=vec4(0.224,0.267,0.353,1.0);return;}\n'
+      +'if(s.a<0.5){if(s.r>0.5){gl_FragColor=vec4(0.043,0.071,0.125,1.0);return;}gl_FragColor=vec4(0.224,0.267,0.353,1.0);return;}\n'
       +'if(uNoSim>0.5){gl_FragColor=vec4(0.078,0.114,0.169,1.0);return;}\n'
       +'float t=s.r;vec3 c;\n'
       +'if(t<0.25)c=mix(vec3(0.145,0.388,0.922),vec3(0.133,0.827,0.933),t/0.25);\n'
@@ -2022,10 +2084,10 @@ function drawField(tranche){
     const noSim=!(sim&&sim.age);
     const polyNow=G.N?polyOf(state.room):null;
     for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
-      const q=(j*nx+i)*4;
       const c=G.N?idx(i,j,k):i+nx*(j+ny*k);
-      if(G.N&&G.solid[c]){data[q+3]=0;continue;}
-      if(polyNow&&!pointInPoly((i+0.5)*gd.res,(j+0.5)*gd.res,polyNow)){data[q+3]=0;continue;}
+      const q=(j*nx+i)*4;
+      if(G.N&&G.solid[c]){if(G.wall&&G.wall[c])data[q]=255;data[q+3]=0;continue;} /* hors pièce : marqué r=255 → fond */
+      if(polyNow&&!pointInPoly((i+0.5)*gd.res,(j+0.5)*gd.res,polyNow)){data[q]=255;data[q+3]=0;continue;}
       const val=noSim?0:grandeurVal(c);
       data[q]=val==null?0:Math.round(clamp(tOf(g,val),0,1)*255);
       data[q+3]=255;
@@ -2056,8 +2118,9 @@ function drawFieldCPU(ctx,W,H,tranche,g){
   for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
     const c=G.N?idx(i,j,k):i+nx*(j+ny*k);
     const x=px(i*res),y=py(j*res),w=res*v.s+0.6;
+    if(G.N&&G.wall[c])continue; /* hors pièce : fond uni, la heat map suit le polygone */
     if(G.N&&G.solid[c])ctx.fillStyle='#39445a';
-    else if(polyNow&&!pointInPoly((i+0.5)*res,(j+0.5)*res,polyNow))ctx.fillStyle='#39445a';
+    else if(polyNow&&!pointInPoly((i+0.5)*res,(j+0.5)*res,polyNow))continue;
     else{
       const val=grandeurVal(c);
       ctx.fillStyle=val==null?'#141d2b':colorScale(g,val);

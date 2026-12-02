@@ -68,7 +68,7 @@ input[type=range]{padding:0}
 </head>
 <body>
 <header>
-  <h1>Simulateur de balayage de ventilation <span id="appVersion" style="font-size:11px;color:#7d93ad;font-weight:400;vertical-align:middle"></span></h1>
+  <h1>Simulateur de balayage de ventilation <span id="appVersion" style="font-size:11px;color:#7d93ad;font-weight:400;vertical-align:middle"></span><span id="gpuBadge" style="font-size:11px;font-weight:600;vertical-align:middle;margin-left:10px"></span></h1>
   <p>Fichier unique autonome — pièce, bouches, reprises, mobilier → résolution du champ d'air en régime permanent (grille 3D) → heat map de balayage / âge / température / vitesse, vue 3D des lignes de courant, rapport.</p>
 </header>
 <main>
@@ -276,7 +276,7 @@ function montageLabel(m){
 }
 const FACE_LABEL={'x+':'face +x (est)','x-':'face −x (ouest)','y+':'face +y (nord)','y-':'face −y (sud)','z+':'face supérieure (dessus, souffle vers le haut)'};
 
-const APP_VERSION='2026-12-02b';
+const APP_VERSION='2026-12-02c';
 const $=s=>document.querySelector(s);
 const PRESETS={
   'Table':{L:1.6,l:0.8,H:0.75},'Bureau':{L:1.4,l:0.7,H:0.75},'Chaise':{L:0.45,l:0.45,H:0.9},
@@ -547,7 +547,12 @@ function posOf(m,r){
   if(mg==='cloison'){
     const mm=state.mobilier[(m.cloison|0)]||state.mobilier[0]||{x:0,y:0,L:0,l:0};
     const f=m.face||'x+';
-    if(f==='z+')return[clamp(m.x==null?mm.x+mm.L/2:m.x,mm.x,mm.x+mm.L),clamp(m.y==null?mm.y+mm.l/2:m.y,mm.y,mm.y+mm.l),mm.z+mm.H];
+    if(f==='z+'){
+      const cx=clamp(m.x==null?mm.x+mm.L/2:m.x,mm.x,mm.x+mm.L),cy=clamp(m.y==null?mm.y+mm.l/2:m.y,mm.y,mm.y+mm.l);
+      /* toiture inclinée : la bouche reste sous le toit au point (x,y), sinon sa cellule tombe dans la masse solide */
+      const zTop=(r.toit&&r.toit!=='plat')?Math.max(0.05,zToit(cx,cy,r)-0.02):Infinity;
+      return[cx,cy,Math.min(mm.z+mm.H,zTop)];
+    }
     if(f==='x+')return[mm.x+mm.L,clamp(m.y==null?mm.y+mm.l/2:m.y,mm.y,mm.y+mm.l),z];
     if(f==='x-')return[mm.x,clamp(m.y==null?mm.y+mm.l/2:m.y,mm.y,mm.y+mm.l),z];
     if(f==='y+')return[clamp(m.x==null?mm.x+mm.L/2:m.x,mm.x,mm.x+mm.L),mm.y+mm.l,z];
@@ -1113,6 +1118,7 @@ function solvePoissonField(rhs,useFaces,maxIt,tol,p0){
       p[c]+=(pn-p[c])*om;
     }
   };
+  let rmaxPrev=Infinity,worse=0;
   for(let it=0;it<maxIt;it++){
     sweep(PD.red);sweep(PD.black);
     if(it%100===99){
@@ -1125,7 +1131,11 @@ function solvePoissonField(rhs,useFaces,maxIt,tol,p0){
       for(const [i,j,k] of rb.black){const rr=Math.abs(lapRes(p,rhs,i,j,k,useFaces));if(rr>rmax)rmax=rr;}
       if(G._pf)postP(G._pf[0]+(G._pf[1]-G._pf[0])*Math.min(1,(it+1)/G._pf[2]),G._pfM||convStage,{it:it+1,maxIt:maxIt,res:rmax,tol:tol,f1:G._pf[1]});
       G.lastConv={stage:convStage,it:it+1,res:rmax};
+      /* stagnation : inutile de poursuivre jusqu'au plafond maxIt (calcul purement perdu) */
+      if(rmax>rmaxPrev)worse++;else worse=0;
+      rmaxPrev=rmax;
       if(rmax<tol)break;
+      if(worse>=5&&it>500)break;
     }
   }
   return p;
@@ -1414,7 +1424,7 @@ function solveTransport(mode,maxIt,tol,p0){
      fine (plafond maxIt, calcul purement perdu). */
   const tolEff=isT?1e-4:1e-3;
   const rb=rbLists();
-  let okCount=0,prevD=Infinity,omT=1.25;
+  let okCount=0,prevD=Infinity,omT=1.25,stall=0;
   for(let it=0;it<maxIt;it++){
     let dmax=0;
     for(const [i,j,k] of rb.red){
@@ -1434,9 +1444,12 @@ function solveTransport(mode,maxIt,tol,p0){
          on revient au Gauss-Seidel pur (ω=1) à la moindre remontée. */
       if(dmax<prevD*0.98)omT=Math.min(1.7,omT+0.08);
       else if(dmax>prevD)omT=Math.max(1.0,omT-0.35);
+      /* stagnation : inutile de poursuivre jusqu'au plafond maxIt (calcul purement perdu) */
+      if(dmax>prevD)stall++;else stall=0;
       prevD=dmax;
       if(dmax<tolEff){if(++okCount>=3)break;}
       else okCount=0;
+      if(stall>=6&&it>2000)break;
     }
   }
   return a;
@@ -1622,12 +1635,31 @@ function buildStreamlines(){
   const r=state.room,res=G.res,bb=bboxOf(polyOf(r));
   sim.streams=[];
   const n=state.sim.nstream;
+  const zLim=(x,y)=>(r.toit&&r.toit!=='plat')?zToit(x,y,r):r.H;
+  const tryStep=(cur,dx,dy,dz,bb2)=>{
+    const q=[cur[0]+dx,cur[1]+dy,cur[2]+dz];
+    if(q[0]<bb2.x0||q[1]<bb2.y0||q[2]<0||q[0]>bb2.x1||q[1]>bb2.y1||q[2]>=zLim(q[0],q[1]))return null;
+    const ci=clamp(Math.floor(q[0]/res),0,G.nx-1),cj=clamp(Math.floor(q[1]/res),0,G.ny-1),ck=clamp(Math.floor(q[2]/res),0,G.nz-1);
+    const c=idx(ci,cj,ck);
+    if(G.solid[c]||G.extMask[c])return null;
+    return q;
+  };
   for(const s of G.supplyCells){
     const b=s.b,d=dirOf(b,r),ax=slotAxes(b);
+    /* cellule fluide de référence de la bouche (évite de démarrer dans un solide) */
+    let c0=-1;for(const c of s.cells)if(!G.solid[c]){c0=c;break;}
+    if(c0<0)continue;
+    const c0i=c0%G.nx,c0j=Math.floor(c0/G.nx)%G.ny,c0k=Math.floor(c0/(G.nx*G.ny));
+    const c0p=[(c0i+0.5)*res,(c0j+0.5)*res,(c0k+0.5)*res];
     for(let m=0;m<n;m++){
       const t=(m+0.5)/n*2-1;
       const off=t*Math.max(b.dim,0.1)*0.8;
       let cur=[s.p[0]+ax.long[0]*off+d[0]*res*0.5,s.p[1]+ax.long[1]*off+d[1]*res*0.5,s.p[2]+ax.long[2]*off+d[2]*res*0.5];
+      /* départ dans un solide (jet vers le haut sous une toiture basse, ex.) : on repart du centre de la cellule fluide */
+      {
+        const ci=clamp(Math.floor(cur[0]/res),0,G.nx-1),cj=clamp(Math.floor(cur[1]/res),0,G.ny-1),ck=clamp(Math.floor(cur[2]/res),0,G.nz-1);
+        if(G.solid[idx(ci,cj,ck)]||cur[2]>=zLim(cur[0],cur[1]))cur=c0p.slice();
+      }
       const pts=[cur.slice()];
       for(let step=0;step<3000;step++){
         const v=velAt(cur);
@@ -1636,15 +1668,19 @@ function buildStreamlines(){
         const dt=res/(2*sp);
         const mid=[cur[0]+v[0]*dt/2,cur[1]+v[1]*dt/2,cur[2]+v[2]*dt/2];
         const vm=velAt(mid);
-        cur=[cur[0]+vm[0]*dt,cur[1]+vm[1]*dt,cur[2]+vm[2]*dt];
-        if(cur[0]<bb.x0||cur[1]<bb.y0||cur[2]<0||cur[0]>bb.x1||cur[1]>bb.y1||cur[2]>r.H)break;
-        const ci=clamp(Math.floor(cur[0]/res),0,G.nx-1),cj=clamp(Math.floor(cur[1]/res),0,G.ny-1),ck=clamp(Math.floor(cur[2]/res),0,G.nz-1);
-        const c=idx(ci,cj,ck);
-        if(G.solid[c]||G.extMask[c])break;
+        const ddx=vm[0]*dt,ddy=vm[1]*dt,ddz=vm[2]*dt;
+        /* déplacement par axes : si la cellule d'arrivée est solide ou hors domaine, on glisse le long de la paroi au lieu de mourir */
+        let nxt=tryStep(cur,ddx,ddy,ddz,bb);
+        if(!nxt){
+          nxt=tryStep(cur,ddx,ddy,0,bb)||tryStep(cur,ddx,0,ddz,bb)||tryStep(cur,0,ddy,ddz,bb)
+            ||tryStep(cur,ddx,0,0,bb)||tryStep(cur,0,ddy,0,bb)||tryStep(cur,0,0,ddz,bb);
+          if(!nxt)break;
+        }
+        cur=nxt;
         pts.push(cur.slice());
         if(pts.length>800)break;
       }
-      if(pts.length>2)sim.streams.push(pts);
+      if(pts.length>=2)sim.streams.push(pts);
     }
   }
 }
@@ -1804,7 +1840,10 @@ function gpuSetup(){
     for(let it=0;it<maxIt;it++){
       pass(0);pass(1);
       if(it%100===99){
-        if(it===199){const el=performance.now()-t0;if(el>2000+G.N/50)throw new Error('GPU trop lent sur cette machine');}
+        if(it===199){ /* garde-fou relatif : on ne replie sur CPU que si le GPU projeté est > 2x plus lent que le CPU estimé (~25 ns/cellule/it en JS) */
+          const el=performance.now()-t0;
+          const estGpu=el/200*maxIt,estCpu=G.N*25e-9*maxIt*1000;
+          if(estGpu>2*estCpu&&estGpu>30000)throw new Error('GPU trop lent sur cette machine');}
         if(gl.getError()!==gl.NO_ERROR)throw new Error('erreur GL en cours de résolution');
         gl.bindFramebuffer(gl.FRAMEBUFFER,T.pf[cur]);
         gl.readPixels(0,0,t.W,t.Hh,gl.RGBA,gl.FLOAT,T.buf);
@@ -2008,6 +2047,14 @@ function buildWorkerCode(){
 }
 
 function setP(f,t){$('#progressBar>div').style.width=Math.round(f*100)+'%';$('#progress').textContent=t;}
+/* Badge d'état du moteur de calcul (GPU WebGL2 vs CPU) à partir des lignes de convergence */
+function updateGpuBadge(conv){
+  const el=$('#gpuBadge');if(!el)return;
+  const t=(conv||[]).join(' ');
+  if(/Acc\u00e9l\u00e9ration GPU/.test(t)){el.textContent='\u25a0 GPU WebGL2 actif';el.style.color='#34d399';}
+  else if(/GPU indisponible|GPU :/.test(t)){el.textContent='\u25a0 Calcul CPU (GPU indisponible)';el.style.color='#fbbf24';}
+  else{el.textContent='';el.style.color='';}
+}
 /* Lance le worker sur UNE pièce et renvoie {G, sim} — ne touche pas à l'état global */
 function solvePiece(piece){
   _solveT0=performance.now();
@@ -2078,6 +2125,7 @@ async function resoudre(){
     let msg='Champ permanent résolu (convergé) — résidu de divergence max : '+sim.res.divRes.toExponential(1)+'. Convergence : '+convLines.join(' · ')+'.';
     if(sim.warn.length)msg+=' Avertissements : '+sim.warn.join(' ');
     setP(1,msg);
+    updateGpuBadge(convLines);
     ajouterHistorique();
     $('#btnRapport').disabled=false;$('#btnPng').disabled=false;$('#btnCsv').disabled=false;
     updateStats();drawHeatmap();render3D();renderPieces();saveLocal();
@@ -2110,6 +2158,7 @@ async function resoudreTout(){
     renderPieces();
   }
   setP(1,ok+'/'+n+' pièce'+(n>1?'s':'')+' résolue'+(ok>1?'s':'')+'.');
+  if(state._run&&state._run.sim)updateGpuBadge(state._run.sim.conv);
   sim=state._run?state._run.sim:null;
   if(sim)Object.assign(G,state._run.G);else Object.assign(G,{N:0});
   if(sim&&sim.age){ajouterHistorique();$('#btnRapport').disabled=false;$('#btnPng').disabled=false;$('#btnCsv').disabled=false;}
@@ -2152,6 +2201,7 @@ function apercuRapide(){
       sim=d.sim;sim.preview=true;
       $('#btnRapport').disabled=false;$('#btnPng').disabled=false;$('#btnCsv').disabled=false;
       setP(1,'⚡ Aperçu rapide (approximatif) — relâchez la souris pour lancer la résolution complète.');
+      updateGpuBadge(sim.conv);
       updateStats();drawHeatmap();render3D();
     }
   };

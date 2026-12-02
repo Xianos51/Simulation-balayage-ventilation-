@@ -885,9 +885,11 @@ function buildGrid(){
     if(r.toit&&r.toit!=='plat'&&(k+0.5)*res>zToit((i+0.5)*res,(j+0.5)*res,r)){G.solid[c]=1;G.wall[c]=1;} /* toiture */
   }
   for(const m of state.mobilier){
-    const i0=Math.max(0,Math.floor(m.x/res)),i1=Math.min(nx-1,Math.floor((m.x+m.L)/res));
-    const j0=Math.max(0,Math.floor(m.y/res)),j1=Math.min(ny-1,Math.floor((m.y+m.l)/res));
-    const k0=Math.max(0,Math.floor(m.z/res)),k1=Math.min(nz-1,Math.floor((m.z+m.H)/res));
+    /* borne sup : ceil(...)-1 (et non floor) sinon une face exactement sur une limite de
+       maille marque solide la maille fluide juste au-dessus/à côté de l'obstacle */
+    const i0=Math.max(0,Math.floor(m.x/res)),i1=Math.min(nx-1,Math.ceil((m.x+m.L)/res)-1);
+    const j0=Math.max(0,Math.floor(m.y/res)),j1=Math.min(ny-1,Math.ceil((m.y+m.l)/res)-1);
+    const k0=Math.max(0,Math.floor(m.z/res)),k1=Math.min(nz-1,Math.ceil((m.z+m.H)/res)-1);
     for(let k=k0;k<=k1;k++)for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++)if(!G.wall[idx(i,j,k)])G.solid[idx(i,j,k)]=1;
   }
   /* faces de bord du domaine réellement sur un mur (dehors du polygone ou limite grille) */
@@ -1399,8 +1401,8 @@ function solveTransport(mode,maxIt,tol,p0){
     try{return G._gpu.transport(mode,maxIt,tol,p0);}
     catch(e){G._gpuMsg=(G._gpuMsg?G._gpuMsg+' ; ':'')+String(e.message||e);G._gpu=null;return solveTransport(mode,maxIt,tol,p0);}
   }
-  const {nx,ny,nz}=G,res=G.res;
-  const dir=G.dirMask,ext=G.extMask,D=G.nuT;
+  const res=G.res;
+  const dir=G.dirMask,D=G.nuT;
   const isT=mode==='T';
   /* p0 : warm start depuis la passe de couplage précédente (repart près de la solution) */
   const a=p0?Float64Array.from(p0):new Float64Array(G.N);
@@ -1413,71 +1415,83 @@ function solveTransport(mode,maxIt,tol,p0){
      utile ; l'ancienne tolérance absolue 1e-7 rendait la convergence inatteignable en maille
      fine (plafond maxIt, calcul purement perdu). */
   const tolEff=isT?1e-4:1e-3;
-  const rb=rbLists();
+  const TD=transportData(isT,hWall,rhocp);
+  const S=G.S,dirValT=G.dirValT;
   let okCount=0,prevD=Infinity,omT=1.25;
-  for(let it=0;it<maxIt;it++){
+  const sweep=(td)=>{
+    const nc=td.cells.length,cells=td.cells,nb=td.nb,nbDir=td.nbDir,nbExt=td.nbExt,out=td.out,wallN=td.wallN,wallD=td.wallD;
     let dmax=0;
-    for(const [i,j,k] of rb.red){
-      const c=idx(i,j,k);
+    for(let n=0;n<nc;n++){
+      const c=cells[n];
       if(dir[c])continue;
-      dmax=Math.max(dmax,transportStep(a,c,i,j,k,res,dir,ext,D,isT,hWall,rhocp,omT));
+      let num=isT?0:res,den=-S[c]*res;
+      const b=6*n;
+      for(let s=0;s<6;s++){
+        const q=nb[b+s];if(q<0)continue;
+        const o=out[b+s];
+        if(o>0)den+=o;
+        else if(o<0)num+=(-o)*(nbDir[b+s]?(isT?dirValT[q]:0):a[q]);
+        if(!nbDir[b+s]&&!nbExt[b+s]){const Df=0.5*(D[c]+D[q]);den+=Df/res;num+=Df*a[q]/res;}
+      }
+      if(isT){num+=wallN[n];den+=wallD[n];}
+      if(den>1e-12){const an=num/den;const dd=Math.abs(an-a[c]);a[c]+=(an-a[c])*omT;if(dd>dmax)dmax=dd;}
     }
-    for(const [i,j,k] of rb.black){
-      const c=idx(i,j,k);
-      if(dir[c])continue;
-      dmax=Math.max(dmax,transportStep(a,c,i,j,k,res,dir,ext,D,isT,hWall,rhocp,omT));
+    return dmax;
+  };
+  for(let it=0;it<maxIt;it++){
+    const dmax=Math.max(sweep(TD.red),sweep(TD.black));
+    /* SOR adaptatif : on n'accélère que si le résidu décroit franchement,
+       on revient au Gauss-Seidel pur (ω=1) à la moindre remontée. */
+    if(it%100===99){
+      if(dmax<prevD*0.98)omT=Math.min(1.85,omT+0.08);
+      else if(dmax>prevD)omT=Math.max(1.0,omT-0.35);
+      prevD=dmax;
     }
+    if(dmax<tolEff){if(++okCount>=3)break;}
+    else okCount=0;
     if(it%200===199){
       if(G._pf)postP(G._pf[0]+(G._pf[1]-G._pf[0])*Math.min(1,(it+1)/G._pf[2]),G._pfM||convStage,{it:it+1,maxIt:maxIt,res:dmax,tol:tolEff,f1:G._pf[1]});
       G.lastConv={stage:convStage,it:it+1,res:dmax};
-      /* SOR adaptatif : on n'accélère que si le résidu décroit franchement,
-         on revient au Gauss-Seidel pur (ω=1) à la moindre remontée. */
-      if(dmax<prevD*0.98)omT=Math.min(1.7,omT+0.08);
-      else if(dmax>prevD)omT=Math.max(1.0,omT-0.35);
-      prevD=dmax;
-      if(dmax<tolEff){if(++okCount>=3)break;}
-      else okCount=0;
     }
   }
   return a;
 }
-function transportStep(a,c,i,j,k,res,dir,ext,D,isT,hWall,rhocp,omT){
-  const {nx,ny,nz}=G;
-  {
-      const c=idx(i,j,k);
-      let num=0,den=0;
-      let out=-G.fx[fxi(i,j,k)];
-      if(i>0){const nb=idx(i-1,j,k);if(!G.solid[nb]){if(out>0)den+=out;else if(out<0)num+=(-out)*(dir[nb]?(isT?G.dirValT[nb]:0):a[nb]);if(!dir[nb]&&!ext[nb]){const Df=0.5*(D[c]+D[nb]);den+=Df/res;num+=Df*a[nb]/res;}}}
-      out=G.fx[fxi(i+1,j,k)];
-      if(i<nx-1){const nb=idx(i+1,j,k);if(!G.solid[nb]){if(out>0)den+=out;else if(out<0)num+=(-out)*(dir[nb]?(isT?G.dirValT[nb]:0):a[nb]);if(!dir[nb]&&!ext[nb]){const Df=0.5*(D[c]+D[nb]);den+=Df/res;num+=Df*a[nb]/res;}}}
-      out=-G.fy[fyi(i,j,k)];
-      if(j>0){const nb=idx(i,j-1,k);if(!G.solid[nb]){if(out>0)den+=out;else if(out<0)num+=(-out)*(dir[nb]?(isT?G.dirValT[nb]:0):a[nb]);if(!dir[nb]&&!ext[nb]){const Df=0.5*(D[c]+D[nb]);den+=Df/res;num+=Df*a[nb]/res;}}}
-      out=G.fy[fyi(i,j+1,k)];
-      if(j<ny-1){const nb=idx(i,j+1,k);if(!G.solid[nb]){if(out>0)den+=out;else if(out<0)num+=(-out)*(dir[nb]?(isT?G.dirValT[nb]:0):a[nb]);if(!dir[nb]&&!ext[nb]){const Df=0.5*(D[c]+D[nb]);den+=Df/res;num+=Df*a[nb]/res;}}}
-      out=-G.fz[fzi(i,j,k)];
-      if(k>0){const nb=idx(i,j,k-1);if(!G.solid[nb]){if(out>0)den+=out;else if(out<0)num+=(-out)*(dir[nb]?(isT?G.dirValT[nb]:0):a[nb]);if(!dir[nb]&&!ext[nb]){const Df=0.5*(D[c]+D[nb]);den+=Df/res;num+=Df*a[nb]/res;}}}
-      out=G.fz[fzi(i,j,k+1)];
-      if(k<nz-1){const nb=idx(i,j,k+1);if(!G.solid[nb]){if(out>0)den+=out;else if(out<0)num+=(-out)*(dir[nb]?(isT?G.dirValT[nb]:0):a[nb]);if(!dir[nb]&&!ext[nb]){const Df=0.5*(D[c]+D[nb]);den+=Df/res;num+=Df*a[nb]/res;}}}
+/* Stencil plat du transport, construit UNE FOIS par appel de solveTransport (les faces
+   fx/fy/fz changent entre les passes de couplage) : évite le recalcul idx/fxi/... et
+   l'appel de fonction par cellule à chaque itération (goulot du temps de calcul). */
+function transportData(isT,hWall,rhocp){
+  const {nx,ny,nz}=G,res=G.res;
+  const dir=G.dirMask,ext=G.extMask;
+  const rb=rbLists();
+  const build=(list)=>{
+    const nc=list.length;
+    const cells=new Uint32Array(nc),nb=new Int32Array(nc*6).fill(-1);
+    const nbDir=new Uint8Array(nc*6),nbExt=new Uint8Array(nc*6),out=new Float64Array(nc*6);
+    const wallN=new Float64Array(nc),wallD=new Float64Array(nc);
+    for(let n=0;n<nc;n++){
+      const i=list[n][0],j=list[n][1],k=list[n][2];
+      const c=idx(i,j,k);cells[n]=c;
+      if(i>0){const q=idx(i-1,j,k);if(!G.solid[q]){nb[6*n]=q;nbDir[6*n]=dir[q];nbExt[6*n]=ext[q];out[6*n]=-G.fx[fxi(i,j,k)];}}
+      if(i<nx-1){const q=idx(i+1,j,k);if(!G.solid[q]){nb[6*n+1]=q;nbDir[6*n+1]=dir[q];nbExt[6*n+1]=ext[q];out[6*n+1]=G.fx[fxi(i+1,j,k)];}}
+      if(j>0){const q=idx(i,j-1,k);if(!G.solid[q]){nb[6*n+2]=q;nbDir[6*n+2]=dir[q];nbExt[6*n+2]=ext[q];out[6*n+2]=-G.fy[fyi(i,j,k)];}}
+      if(j<ny-1){const q=idx(i,j+1,k);if(!G.solid[q]){nb[6*n+3]=q;nbDir[6*n+3]=dir[q];nbExt[6*n+3]=ext[q];out[6*n+3]=G.fy[fyi(i,j+1,k)];}}
+      if(k>0){const q=idx(i,j,k-1);if(!G.solid[q]){nb[6*n+4]=q;nbDir[6*n+4]=dir[q];nbExt[6*n+4]=ext[q];out[6*n+4]=-G.fz[fzi(i,j,k)];}}
+      if(k<nz-1){const q=idx(i,j,k+1);if(!G.solid[q]){nb[6*n+5]=q;nbDir[6*n+5]=dir[q];nbExt[6*n+5]=ext[q];out[6*n+5]=G.fz[fzi(i,j,k+1)];}}
       if(isT){
         /* Parois du domaine (bords du polygone / sol / plafond) : échange avec Tamb (hWall),
            sauf face de fenêtre -> échange avec Text à U (W/m²K) */
         const Text=(state.room.Text==null?state.room.Tamb:state.room.Text);
-        const wall=(bnd,win)=>(bnd)?((win&&G[win]&&G[win][c])?{h:G.winU[c],T:Text}:{h:hWall,T:state.room.Tamb}):null;
-        let f;
-        if((f=wall(G.bndFx0[c],'winFx0'))){num+=f.h*f.T/rhocp;den+=f.h/rhocp;}
-        if((f=wall(G.bndFx1[c],'winFx1'))){num+=f.h*f.T/rhocp;den+=f.h/rhocp;}
-        if((f=wall(G.bndFy0[c],'winFy0'))){num+=f.h*f.T/rhocp;den+=f.h/rhocp;}
-        if((f=wall(G.bndFy1[c],'winFy1'))){num+=f.h*f.T/rhocp;den+=f.h/rhocp;}
-        if(G.bndFz0[c]){num+=hWall*state.room.Tamb/rhocp;den+=hWall/rhocp;}
-        if(G.bndFz1[c]){num+=hWall*state.room.Tamb/rhocp;den+=hWall/rhocp;}
-        if(G.qHeat&&G.qHeat[c])num+=G.qHeat[c]/(res*res*rhocp);
-      }else{
-        num+=res;
+        const wall=(bnd,win)=>{if(!bnd)return;const w=(win&&G[win]&&G[win][c]);wallN[n]+=(w?G.winU[c]:hWall)*(w?Text:state.room.Tamb)/rhocp;wallD[n]+=(w?G.winU[c]:hWall)/rhocp;};
+        wall(G.bndFx0[c],'winFx0');wall(G.bndFx1[c],'winFx1');
+        wall(G.bndFy0[c],'winFy0');wall(G.bndFy1[c],'winFy1');
+        if(G.bndFz0[c]){wallN[n]+=hWall*state.room.Tamb/rhocp;wallD[n]+=hWall/rhocp;}
+        if(G.bndFz1[c]){wallN[n]+=hWall*state.room.Tamb/rhocp;wallD[n]+=hWall/rhocp;}
+        if(G.qHeat&&G.qHeat[c])wallN[n]+=G.qHeat[c]/(res*res*rhocp);
       }
-      den-=G.S[c]*res;
-      if(den>1e-12){const an=num/den;const dd=Math.abs(an-a[c]);a[c]+=(an-a[c])*(omT||1);return dd;}
-      return 0;
-  }
+    }
+    return {cells:cells,nb:nb,nbDir:nbDir,nbExt:nbExt,out:out,wallN:wallN,wallD:wallD};
+  };
+  return {red:build(rb.red),black:build(rb.black)};
 }
 /* --- Apports internes (phase 3) : charge thermique du mobilier (W) répartie sur les
        cellules fluides au contact de l'élément (enveloppe) — utilisée par le transport T --- */
@@ -1935,7 +1949,7 @@ function buildWorkerCode(){
     gsPoisson,lapRes,rbLists,poissonData,solvePoissonField,vFromPhi,gpuSetup,
     addWakes,
     addJets,divOfFaces,project,cellVel,distParoi,computeNuT,
-    solveTransport,transportStep,addBuoyancy,checkConnectivity,
+    transportData,solveTransport,addBuoyancy,checkConnectivity,
     computeResults,velAt,buildStreamlines
   ];
   const src=fns.map(f=>f.toString()).join('\n');
@@ -1964,7 +1978,7 @@ function buildWorkerCode(){
     +'    const kC=Math.pow(G.N/6528,2/3);\n'
     +'    post({type:"progress",f:0.02,msg:"Construction de la grille…"});\n'
     +'    buildGrid();buildWindowData();computeSources();buildHeatSources();\n'
-    +'    try{G._gpu=gpuSetup();convLines.push("Accélération GPU (WebGL2) active pour les solveurs itératifs.");}catch(e){convLines.push("Calcul sur CPU (GPU indisponible : "+String(e.message||e)+").");}\n'
+    +'    try{G._gpu=gpuSetup();convLines.push("Accélération GPU (WebGL2) active pour les solveurs itératifs.");}catch(e){convLines.push("Calcul sur CPU (GPU indisponible : "+String(e.message||e)+").");G._gpuMsg="GPU non utilisé ("+String(e.message||e)+")";}\n'
     +'    await checkPause();post({type:"progress",f:0.02,msg:"Champ potentiel (Poisson)… — grille : "+(G.N>=10000?(Math.round(G.N/1000)+" 000"):G.N)+" cellules"});\n'
     +'    let phi;stage("potentiel",()=>{phi=solvePoissonField(G.S,false,maxIt1,tol1);},0.02,0.06,2000*kC);\n'
     +'    vFromPhi(phi);\n'

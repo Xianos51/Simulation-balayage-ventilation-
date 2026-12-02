@@ -249,6 +249,7 @@ const PALETTE=['#8b5cf6','#f59e0b','#ec4899','#10b981','#f97316','#06b6d4','#a3e
 const TYPE_LABEL={rond:'Ronde',carre:'Carrée',fente:'À fente',grille:'Grille'};
 const MONT_LABEL={plafond:'Plafond',murX0:'Mur x=0',murX1:'Mur x=L',murY0:'Mur y=0',murY1:'Mur y=l'};
 const DIR_LABEL={vert:'▼ verticale',a30:'↘ inclinée 30°',a45:'↘ inclinée 45°',a60:'↘ inclinée 60°'};
+const DIR_LABEL_UP={vert:'▲ verticale',a30:'↗ inclinée 30°',a45:'↗ inclinée 45°',a60:'↗ inclinée 60°'};
 const GRAND_LABEL={balayage:'Taux de balayage (%)',age:'Âge de l’air (min)',temp:'Température (°C)',vit:'Vitesse (m/s)'};
 
 /* ================= Persistance : localStorage + URL hash ================= */
@@ -541,10 +542,14 @@ function dirOf(b,r){
   }
   if(mg==='cloison'){
     const f=b.face||'x+';
+    if(f==='z+'){ /* face supérieure d'un meuble : soufflage ascendant, inclinaison + azimut réglables */
+      const a=b.dir==='vert'?0:b.dir==='a30'?30:b.dir==='a45'?45:60;
+      const az=(b.azi||0)*Math.PI/180,r2=a*Math.PI/180;
+      return[Math.sin(r2)*Math.cos(az),Math.sin(r2)*Math.sin(az),Math.cos(r2)];
+    }
     if(f==='x+')return[1,0,0];
     if(f==='x-')return[-1,0,0];
     if(f==='y+')return[0,1,0];
-    if(f==='z+')return[0,0,1];
     return[0,-1,0];
   }
   return dirVec(b);
@@ -644,7 +649,7 @@ function renderSupplies(){
   $('#soufflage').innerHTML=state.supplies.map((b,i)=>{
     const dimLbl=b.type==='rond'?'Ø (m)':(b.type==='carre'||b.type==='grille')?'côté (m)':'longueur (m)';
     const fente=b.type==='fente'?`<label>ép. fente (mm)<input type="number" step="1" min="1" value="${Math.round((b.dim2||0.02)*1000)}" oninput="updSupply(${i},'dim2mm',this.value)"></label>`:'';
-    const pl=(!b.montage||b.montage==='plafond')?'':'disabled';
+    const pl=(!b.montage||b.montage==='plafond'||(b.montage==='cloison'&&b.face==='z+'))?'':'disabled'; /* direction réglable : plafond + face supérieure de meuble */
     const v0e=(b.v0&&b.v0>0)?b.v0:v0Of(b);
     const pAuto=porteeOf(b);
     const mg=b.montage||'plafond';
@@ -663,7 +668,7 @@ function renderSupplies(){
       ${xyz}${posLbl}${cloisonSel}
       <label>Z (m)<input type="number" step="0.1" value="${b.z==null?r.H:b.z}" oninput="updSupply(${i},'z',this.value)"></label>
       <label>Q (m³/h)<input type="number" step="5" min="1" value="${b.q}" oninput="updSupply(${i},'q',this.value)"></label>
-      <label>direction<select ${pl} onchange="updSupply(${i},'dir',this.value)">${Object.keys(DIR_LABEL).map(t=>`<option value="${t}" ${b.dir===t?'selected':''}>${DIR_LABEL[t]}</option>`).join('')}</select></label>
+      <label>direction<select ${pl} onchange="updSupply(${i},'dir',this.value)">${(()=>{const DL=(b.montage==='cloison'&&b.face==='z+')?DIR_LABEL_UP:DIR_LABEL;return Object.keys(DL).map(t=>`<option value="${t}" ${b.dir===t?'selected':''}>${DL[t]}</option>`).join('');})()}</select></label>
       <label>azimut jet (°)<input ${pl} type="number" step="15" min="0" max="360" value="${b.azi||0}" oninput="updSupply(${i},'azi',this.value)"></label>
       <label>rotation (°)<input type="number" step="15" min="-180" max="180" value="${b.ori||0}" oninput="updSupply(${i},'ori',this.value)"></label>
       <label title="Vitesse de soufflage donnée par le fabricant (m/s). Vide = calculée depuis Q et la section de la bouche.">v0 fab (m/s)<input type="number" step="0.1" min="0" placeholder="auto" value="${b.v0||''}" oninput="updSupply(${i},'v0',this.value)"></label>
@@ -677,13 +682,18 @@ function renderExtracts(){
   $('#extraction').innerHTML=state.extracts.map((e,i)=>{
     const dimLbl=e.type==='rond'?'Ø (m)':(e.type==='carre'||e.type==='grille')?'côté (m)':'longueur (m)';
     const fente=e.type==='fente'?`<label>ép. fente (mm)<input type="number" step="1" min="1" value="${Math.round((e.dim2||0.02)*1000)}" oninput="updExtract(${i},'dim2mm',this.value)"></label>`:'';
+    const mg2=e.montage||'plafond';
+    const posLbl2=(mg2.indexOf('edge')===0)?`<label>pos le long du bord (m)<input type="number" step="0.1" min="0" value="${e.x||0}" oninput="updExtract(${i},'x',this.value)"></label>`
+      :(mg2==='cloison'&&e.face==='z+')?`<label>X sur meuble (m)<input type="number" step="0.1" value="${e.x==null?'':e.x}" oninput="updExtract(${i},'x',this.value)" title="Position sur la face supérieure du meuble (m)"></label><label>Y sur meuble (m)<input type="number" step="0.1" value="${e.y==null?'':e.y}" oninput="updExtract(${i},'y',this.value)" title="Position sur la face supérieure du meuble (m)"></label>`
+      :(mg2==='cloison'?`<label>pos le long de la cloison (m)<input type="number" step="0.1" min="0" value="${(e.face==='y+'||e.face==='y-')?(e.x||0):(e.y||0)}" oninput="updExtract(${i},'${(e.face==='y+'||e.face==='y-')?'x':'y'}',this.value)"></label>`:'');
+    const cloisonSel2=mg2==='cloison'?`<label>meuble<select onchange="updExtract(${i},'cloison',this.value)">${state.mobilier.map((m,mi)=>`<option value="${mi}" ${(e.cloison|0)===mi?'selected':''}>${esc(m.nom||('Élément '+(mi+1)))}</option>`).join('')}</select></label>
+      <label>face<select onchange="updExtract(${i},'face',this.value)">${Object.keys(FACE_LABEL).map(t=>`<option value="${t}" ${(e.face||'x+')===t?'selected':''}>${FACE_LABEL[t]}</option>`).join('')}</select></label>`:'';
     return `<div class="row"><span class="tag">Reprise ${i+1}</span>
-    <label>montage<select onchange="updExtract(${i},'montage',this.value)">${montageOptions(e.montage||'plafond')}</select></label>
+    <label>montage<select onchange="updExtract(${i},'montage',this.value)">${montageOptions(mg2)}</select></label>
     <label>forme<select onchange="updExtract(${i},'type',this.value)">${Object.keys(TYPE_LABEL).map(t=>`<option value="${t}" ${(e.type||'grille')===t?'selected':''}>${TYPE_LABEL[t]}</option>`).join('')}</select></label>
     <label>${dimLbl}<input type="number" step="0.01" min="0.01" value="${e.dim||0.4}" oninput="updExtract(${i},'dim',this.value)"></label>
-    ${fente}
-    <label>X (m)<input type="number" step="0.1" value="${e.x}" oninput="updExtract(${i},'x',this.value)" title="${(e.montage||'').indexOf('edge')===0?'position le long du bord (m)':''}"></label>
-    <label>Y (m)<input type="number" step="0.1" value="${e.y}" oninput="updExtract(${i},'y',this.value)"></label>
+    ${fente}${posLbl2}${cloisonSel2}
+    ${(mg2==='plafond'||(mg2.indexOf('edge')!==0&&mg2!=='cloison'))?`<label>X (m)<input type="number" step="0.1" value="${e.x}" oninput="updExtract(${i},'x',this.value)"></label><label>Y (m)<input type="number" step="0.1" value="${e.y}" oninput="updExtract(${i},'y',this.value)"></label>`:''}
     <label>Z (m)<input type="number" step="0.1" value="${e.z==null?r.H:e.z}" oninput="updExtract(${i},'z',this.value)"></label>
     <label>Q (m³/h, vide = auto)<input type="number" step="5" min="0" placeholder="auto" value="${e.q||''}" oninput="updExtract(${i},'q',this.value)"></label>
     <button class="mini" onclick="copierExtract(${i})" title="Dupliquer cette reprise">⧉</button><button class="mini" onclick="delExtract(${i})">✕</button></div>`;
@@ -1024,7 +1034,7 @@ function solvePoissonField(rhs,useFaces,maxIt,tol){
     for(let c=0;c<G.N;c++)if(!G.solid[c]){m+=p[c];n++;}
     if(n>0){m/=n;for(let c=0;c<G.N;c++)if(!G.solid[c])p[c]-=m;}
     if(it%100===99){
-      if(G._pf)postP(G._pf[0]+(G._pf[1]-G._pf[0])*(it+1)/maxIt,G._pfM||convStage);
+      if(G._pf)postP(G._pf[0]+(G._pf[1]-G._pf[0])*Math.min(1,(it+1)/G._pf[2]),G._pfM||convStage);
       let rmax=0;
       for(const [i,j,k] of rb.red){const rr=Math.abs(lapRes(p,rhs,i,j,k,useFaces));if(rr>rmax)rmax=rr;}
       for(const [i,j,k] of rb.black){const rr=Math.abs(lapRes(p,rhs,i,j,k,useFaces));if(rr>rmax)rmax=rr;}
@@ -1319,7 +1329,7 @@ function solveTransport(mode,maxIt,tol){
       dmax=Math.max(dmax,transportStep(a,c,i,j,k,res,dir,ext,D,isT,hWall,rhocp));
     }
     if(it%200===199){
-      if(G._pf)postP(G._pf[0]+(G._pf[1]-G._pf[0])*(it+1)/maxIt,G._pfM||convStage);
+      if(G._pf)postP(G._pf[0]+(G._pf[1]-G._pf[0])*Math.min(1,(it+1)/G._pf[2]),G._pfM||convStage);
       G.lastConv={stage:convStage,it:it+1,res:dmax};
       if(dmax<tol){if(++okCount>=5)break;}
       else okCount=0;
@@ -1572,31 +1582,34 @@ function buildWorkerCode(){
     +'    const post=(o)=>self.postMessage(o);\n'
     +'    const checkPause=async()=>{while(paused&&!stopFlag){await new Promise(r=>setTimeout(r,120));}if(stopFlag)throw new Error("Résolution interrompue.");};\n'
     +'    const convLines=[];\n'
-    +'    const stage=(label,fn,f0,f1)=>{convStage=label;if(f0!=null){G._pf=[f0,f1];G._pfM=label+"…";}fn();G._pf=null;if(G.lastConv)convLines.push(label+" : "+G.lastConv.it+" it, résidu "+G.lastConv.res.toExponential(1));};\n'
+    +'    const stage=(label,fn,f0,f1,itExp)=>{convStage=label;if(f0!=null){G._pf=[f0,f1,itExp||2000];G._pfM=label+"…";}fn();G._pf=null;if(G.lastConv)convLines.push(label+" : "+G.lastConv.it+" it, résidu "+G.lastConv.res.toExponential(1));};\n'
+    +'    /* Poids calibrés sur les itérations réellement nécessaires (grille 24×16×17 : potentiel 1700 it, projection 2200, âge 14400, température 4400) — évite une ETA qui grimpe puis chute */\n'
+    +'    const kN=G.N/6528;\n'
     +'    post({type:"progress",f:0.02,msg:"Construction de la grille…"});\n'
     +'    buildGrid();buildWindowData();computeSources();buildHeatSources();\n'
-    +'    await checkPause();post({type:"progress",f:0.08,msg:"Champ potentiel (Poisson)…"});\n'
-    +'    let phi;stage("potentiel",()=>{phi=solvePoissonField(G.S,false,maxIt1,tol1);},0.08,0.20);\n'
+    +'    await checkPause();post({type:"progress",f:0.02,msg:"Champ potentiel (Poisson)…"});\n'
+    +'    let phi;stage("potentiel",()=>{phi=solvePoissonField(G.S,false,maxIt1,tol1);},0.02,0.06,2000*kN);\n'
     +'    vFromPhi(phi);\n'
-    +'    await checkPause();post({type:"progress",f:0.20,msg:"Jets analytiques…"});\n'
+    +'    await checkPause();post({type:"progress",f:0.06,msg:"Jets analytiques…"});\n'
     +'    addJets();\n'
-    +'    await checkPause();post({type:"progress",f:0.32,msg:"Projection de Helmholtz…"});\n'
-    +'    stage("projection",()=>{project(maxIt1,tol1);},0.32,0.40);\n'
+    +'    await checkPause();post({type:"progress",f:0.06,msg:"Projection de Helmholtz…"});\n'
+    +'    stage("projection",()=>{project(maxIt1,tol1);},0.06,0.11,2600*kN);\n'
     +'    cellVel();distParoi();computeNuT();\n'
-    +'    if(simP.wake){await checkPause();post({type:"progress",f:0.40,msg:"Sillage des obstacles (phase 3)…"});addWakes();stage("projection sillage",()=>{project(maxIt1,tol1);},0.40,0.45);cellVel();computeNuT();}\n'
-    +'    await checkPause();post({type:"progress",f:0.45,msg:"Âge de l’air (permanent)…"});\n'
-    +'    let ageN;stage("âge",()=>{ageN=solveTransport("age",maxIt1,tol1);},0.45,0.58);\n'
-    +'    await checkPause();post({type:"progress",f:0.58,msg:"Température (permanent)…"});\n'
-    +'    let tempN;stage("température",()=>{tempN=solveTransport("T",maxIt1,tol1);},0.58,0.70);\n'
+    +'    if(simP.wake){await checkPause();post({type:"progress",f:0.11,msg:"Sillage des obstacles (phase 3)…"});addWakes();stage("projection sillage",()=>{project(maxIt1,tol1);},0.11,0.16,2600*kN);cellVel();computeNuT();}\n'
+    +'    const fw=simP.wake?0.05:0;\n'
+    +'    await checkPause();post({type:"progress",f:0.11+fw,msg:"Âge de l’air (permanent)…"});\n'
+    +'    let ageN;stage("âge",()=>{ageN=solveTransport("age",maxIt1,tol1);},0.11+fw,0.45+fw,17000*kN);\n'
+    +'    await checkPause();post({type:"progress",f:0.45+fw,msg:"Température (permanent)…"});\n'
+    +'    let tempN;stage("température",()=>{tempN=solveTransport("T",maxIt1,tol1);},0.45+fw,0.55+fw,5200*kN);\n'
     +'    const nC=fast?2:clamp(Math.round(simP.nCoupl||2),2,8);\n'
     +'    for(let p=2;p<=nC;p++){\n'
-    +'      const f0p=0.70+0.24*(p-1)/nC,dF=0.24/nC;\n'
+    +'      const f0p=0.55+fw+(0.45-fw)*(p-2)/(nC-1),dP=(0.45-fw)/(nC-1);\n'
     +'      await checkPause();post({type:"progress",f:f0p,msg:"Couplage flottabilité (passe "+p+"/"+nC+")…"});\n'
     +'      addBuoyancy(tempN);\n'
-    +'      stage("projection "+p,()=>{project(maxIt1,tol1);},f0p,f0p+0.5*dF);\n'
+    +'      stage("projection "+p,()=>{project(maxIt1,tol1);},f0p,f0p+0.08*dP,2600*kN);\n'
     +'      cellVel();computeNuT();\n'
-    +'      await checkPause();stage("âge "+p,()=>{ageN=solveTransport("age",maxIt1,tol1);},f0p+0.5*dF,f0p+0.8*dF);\n'
-    +'      stage("température "+p,()=>{tempN=solveTransport("T",maxIt1,tol1);},f0p+0.8*dF,f0p+dF);\n'
+    +'      await checkPause();stage("âge "+p,()=>{ageN=solveTransport("age",maxIt1,tol1);},f0p+0.08*dP,f0p+0.78*dP,17000*kN);\n'
+    +'      stage("température "+p,()=>{tempN=solveTransport("T",maxIt1,tol1);},f0p+0.78*dP,f0p+dP,5200*kN);\n'
     +'    }\n'
     +'    sim={age:ageN,temp:tempN,streams:[],conv:convLines.slice(),warn:(G.warn||[]).slice()};\n'
     +'    computeResults();\n'
@@ -2064,6 +2077,7 @@ function drawOverlay(ctx,W,H,tranche,g){
     const hl=Math.hypot(d[0],d[1]);
     ctx.strokeStyle='#38bdf8';ctx.lineWidth=2;
     if(hl>1e-3){ctx.beginPath();ctx.moveTo(X,Y);ctx.lineTo(X+d[0]/hl*16,Y+d[1]/hl*16);ctx.stroke();}
+    else{ctx.beginPath();ctx.arc(X,Y,3.5,0,7);ctx.stroke();} /* soufflage vertical (face dessus de meuble) */
     dessinerOuverture(ctx,b,X,Y,v.s,'#38bdf8','#04121f','S'+(i+1));
     ctx.fillStyle='#7dd3fc';ctx.font='10px sans-serif';ctx.textAlign='left';ctx.textBaseline='top';
     ctx.fillText(b.q+' m³/h',X+9,Y+8);

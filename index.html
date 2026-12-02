@@ -223,6 +223,43 @@ function pointInPoly(x,y,poly){let inside=false;for(let i=0,j=poly.length-1;i<po
 function edgeOf(poly,k){const A=poly[k],B=poly[(k+1)%poly.length];const dx=B[0]-A[0],dy=B[1]-A[1];const len=Math.hypot(dx,dy)||1e-9;return{A:A,B:B,dx:dx/len,dy:dy/len,len:len,out:[dy/len,-dx/len],inn:[-dy/len,dx/len]};}
 function nearestOnPoly(x,y,poly){let best=null,bd=1e18;for(let k=0;k<poly.length;k++){const e=edgeOf(poly,k);const t=clamp((x-e.A[0])*e.dx+(y-e.A[1])*e.dy,0,e.len);const px=e.A[0]+e.dx*t,py=e.A[1]+e.dy*t;const d=(px-x)*(px-x)+(py-y)*(py-y);if(d<bd){bd=d;best=[px,py];}}return best;}
 function clampToRoom(x,y){const r=state.room,poly=polyOf(r),bb=bboxOf(poly);x=clamp(x,bb.x0,bb.x1);y=clamp(y,bb.y0,bb.y1);if(!pointInPoly(x,y,poly)){const p=nearestOnPoly(x,y,poly);return[p[0],p[1]];}return[x,y];}
+/* Bouche sur face latérale de meuble : z reste dans la plage verticale du meuble */
+function clampSupplyZ(o){
+  if(!o||o.montage!=='cloison')return;
+  const mm=state.mobilier[o.cloison|0];if(!mm)return;
+  if(o.face==='z+')return;
+  o.z=clamp(o.z==null?mm.z+mm.H/2:o.z,(mm.z||0),mm.z+mm.H);
+}
+/* Attache une bouche au meuble le plus proche lors du relâchement :
+   déposée SUR l'emprise → face z+ (dessus) ; à proximité (< 0,5 m) → face la plus proche.
+   Renvoie true si la bouche a été (re)attachée à un meuble. */
+function snapOuvertureMeuble(o){
+  const x=o.x||0,y=o.y||0;
+  let best=-1,bd=1e9,bm=null;
+  state.mobilier.forEach((m,mi)=>{
+    const dx=Math.max(m.x-x,0,x-(m.x+m.L)),dy=Math.max(m.y-y,0,y-(m.y+m.l));
+    const d=Math.hypot(dx,dy);
+    if(d<bd){bd=d;best=mi;bm=m;}
+  });
+  const inside=bd<=1e-6;
+  /* attache si déposée SUR un meuble, ou déjà collée à un meuble et relâchée près d'un autre */
+  if(!(inside||(o.montage==='cloison'&&bd<=0.5))){
+    if(o.montage==='cloison'&&!inside&&bd>0.5)return false;
+    return false;
+  }
+  o.montage='cloison';o.cloison=best;
+  if(inside){
+    o.face='z+';
+    o.x=clamp(x,bm.x,bm.x+bm.L);o.y=clamp(y,bm.y,bm.y+bm.l);
+  }else{
+    const dl=x-bm.x,dr=bm.x+bm.L-x,dt=y-bm.y,db=bm.y+bm.l-y;
+    const mn=Math.min(dl,dr,dt,db);
+    o.face=mn===dl?'x-':mn===dr?'x+':mn===dt?'y-':'y+';
+    if(o.face==='x-'||o.face==='x+')o.y=clamp(y,bm.y,bm.y+bm.l);else o.x=clamp(x,bm.x,bm.x+bm.L);
+  }
+  clampSupplyZ(o); /* une bouche sur meuble ne flotte pas à côté : z dans la plage du meuble */
+  return true;
+}
 /* montage -> libellé + options de la liste déroulante */
 function montageOptions(sel){
   const poly=polyOf(state.room);
@@ -655,8 +692,8 @@ function renderSupplies(){
     const mg=b.montage||'plafond';
     const posLbl=(mg.indexOf('edge')===0)?'<label>pos le long du bord (m)<input type="number" step="0.1" min="0" value="'+(b.x||0)+'" oninput="updSupply('+i+',\'x\',this.value)"></label>'
       :(mg==='cloison'&&b.face==='z+')?`<label>X sur meuble (m)<input type="number" step="0.1" value="${b.x==null?'':b.x}" oninput="updSupply(${i},'x',this.value)" title="Position sur la face supérieure du meuble (m)"></label><label>Y sur meuble (m)<input type="number" step="0.1" value="${b.y==null?'':b.y}" oninput="updSupply(${i},'y',this.value)" title="Position sur la face supérieure du meuble (m)"></label>`
-      :(mg==='cloison'?'<label>pos le long de la cloison (m)<input type="number" step="0.1" min="0" value="'+((b.face==='y+'||b.face==='y-')?(b.x||0):(b.y||0))+'" oninput="updSupply('+i+',\''+((b.face==='y+'||b.face==='y-')?'x':'y')+'\',this.value)"></label>':'');
-    const cloisonSel=mg==='cloison'?`<label>cloison<select onchange="updSupply(${i},'cloison',this.value)">${state.mobilier.map((m,mi)=>`<option value="${mi}" ${(b.cloison|0)===mi?'selected':''}>${esc(m.nom||('Élément '+(mi+1)))}</option>`).join('')}</select></label>
+      :(mg==='cloison'?'<label>pos le long du meuble (m)<input type="number" step="0.1" min="0" value="'+((b.face==='y+'||b.face==='y-')?(b.x||0):(b.y||0))+'" oninput="updSupply('+i+',\''+((b.face==='y+'||b.face==='y-')?'x':'y')+'\',this.value)"></label>':'');
+    const cloisonSel=mg==='cloison'?`<label>meuble<select onchange="updSupply(${i},'cloison',this.value)" title="Meuble auquel cette bouche est attachée">${state.mobilier.map((m,mi)=>`<option value="${mi}" ${(b.cloison|0)===mi?'selected':''}>${esc(m.nom||('Élément '+(mi+1)))}</option>`).join('')}</select></label>
       <label>face<select onchange="updSupply(${i},'face',this.value)">${Object.keys(FACE_LABEL).map(t=>`<option value="${t}" ${(b.face||'x+')===t?'selected':''}>${FACE_LABEL[t]}</option>`).join('')}</select></label>`:'';
     const xyz=(mg==='plafond')?`<label>X (m)<input type="number" step="0.1" value="${b.x}" oninput="updSupply(${i},'x',this.value)"></label>
       <label>Y (m)<input type="number" step="0.1" value="${b.y}" oninput="updSupply(${i},'y',this.value)"></label>`:'';
@@ -685,7 +722,7 @@ function renderExtracts(){
     const mg2=e.montage||'plafond';
     const posLbl2=(mg2.indexOf('edge')===0)?`<label>pos le long du bord (m)<input type="number" step="0.1" min="0" value="${e.x||0}" oninput="updExtract(${i},'x',this.value)"></label>`
       :(mg2==='cloison'&&e.face==='z+')?`<label>X sur meuble (m)<input type="number" step="0.1" value="${e.x==null?'':e.x}" oninput="updExtract(${i},'x',this.value)" title="Position sur la face supérieure du meuble (m)"></label><label>Y sur meuble (m)<input type="number" step="0.1" value="${e.y==null?'':e.y}" oninput="updExtract(${i},'y',this.value)" title="Position sur la face supérieure du meuble (m)"></label>`
-      :(mg2==='cloison'?`<label>pos le long de la cloison (m)<input type="number" step="0.1" min="0" value="${(e.face==='y+'||e.face==='y-')?(e.x||0):(e.y||0)}" oninput="updExtract(${i},'${(e.face==='y+'||e.face==='y-')?'x':'y'}',this.value)"></label>`:'');
+      :(mg2==='cloison'?`<label>pos le long du meuble (m)<input type="number" step="0.1" min="0" value="${(e.face==='y+'||e.face==='y-')?(e.x||0):(e.y||0)}" oninput="updExtract(${i},'${(e.face==='y+'||e.face==='y-')?'x':'y'}',this.value)"></label>`:'');
     const cloisonSel2=mg2==='cloison'?`<label>meuble<select onchange="updExtract(${i},'cloison',this.value)">${state.mobilier.map((m,mi)=>`<option value="${mi}" ${(e.cloison|0)===mi?'selected':''}>${esc(m.nom||('Élément '+(mi+1)))}</option>`).join('')}</select></label>
       <label>face<select onchange="updExtract(${i},'face',this.value)">${Object.keys(FACE_LABEL).map(t=>`<option value="${t}" ${(e.face||'x+')===t?'selected':''}>${FACE_LABEL[t]}</option>`).join('')}</select></label>`:'';
     return `<div class="row"><span class="tag">Reprise ${i+1}</span>
@@ -742,11 +779,11 @@ function renderAffParams(){
     <label class="f"><span>Tranche z = <b id="lblTranche">${fmt(s.tranche,1)}</b> m</span><input type="range" id="tranche" min="0.1" max="${mx}" step="0.05" value="${Math.min(s.tranche,mx)}" style="width:160px" oninput="changerTranche(this.value)"></label>`;
 }
 function updRoom(k,v){marquerPerime();if(k==='toit'||k==='Hr'&&!isNaN(parseFloat(v))&&v!==''){if(k==='toit'){state.room.toit=v;if(v!=='plat'&&(state.room.Hr==null||state.room.Hr<=state.room.H))state.room.Hr=Math.round(state.room.H*1.6*10)/10;renderPiece();saveLocal();renderAffParams();refreshViews();return;}}const x=parseFloat(v);if(!isNaN(x))state.room[k]=x;saveLocal();renderAffParams();refreshViews();}
-function updSupply(i,k,v){marquerPerime();const b=state.supplies[i];if(k==='type'||k==='montage'){b[k]=v;if(k==='type'&&!b.dim)b.dim=v==='fente'?1:0.25;renderSupplies();saveLocal();refreshViews();return;}if(k==='cloison'){b.cloison=parseInt(v)||0;renderSupplies();saveLocal();refreshViews();return;}if(k==='face'){b.face=v;renderSupplies();saveLocal();refreshViews();return;}if(k==='dim2mm'){const x=parseFloat(v);b.dim2=isNaN(x)?null:x/1000;saveLocal();refreshViews();return;}if(k==='v0'||k==='portee'){const x=parseFloat(v);b[k]=(isNaN(x)||x<=0)?null:x;renderSupplies();saveLocal();refreshViews();return;}const x=parseFloat(v);b[k]=isNaN(x)?v:x;saveLocal();refreshViews();}
+function updSupply(i,k,v){marquerPerime();const b=state.supplies[i];if(k==='type'||k==='montage'){b[k]=v;if(k==='type'&&!b.dim)b.dim=v==='fente'?1:0.25;renderSupplies();saveLocal();refreshViews();return;}if(k==='cloison'){b.cloison=parseInt(v)||0;clampSupplyZ(b);renderSupplies();saveLocal();refreshViews();return;}if(k==='face'){b.face=v;clampSupplyZ(b);renderSupplies();saveLocal();refreshViews();return;}if(k==='dim2mm'){const x=parseFloat(v);b.dim2=isNaN(x)?null:x/1000;saveLocal();refreshViews();return;}if(k==='v0'||k==='portee'){const x=parseFloat(v);b[k]=(isNaN(x)||x<=0)?null:x;renderSupplies();saveLocal();refreshViews();return;}const x=parseFloat(v);b[k]=isNaN(x)?v:x;saveLocal();refreshViews();}
 function delSupply(i){marquerPerime();state.supplies.splice(i,1);renderSupplies();saveLocal();refreshViews();}
 function copierSupply(i){marquerPerime();const b=JSON.parse(JSON.stringify(state.supplies[i]));b.id=uid++;const bb=bboxOf(polyOf(state.room));b.x=clamp((b.x||0)+0.3,bb.x0,bb.x1);b.y=clamp((b.y||0)+0.3,bb.y0,bb.y1);state.supplies.push(b);renderSupplies();saveLocal();refreshViews();}
 function addSupply(){marquerPerime();const bb=bboxOf(polyOf(state.room));state.supplies.push({id:uid++,montage:'plafond',type:'rond',dim:0.25,dim2:null,x:(bb.x0+bb.x1)/2,y:(bb.y0+bb.y1)/2,z:state.room.H,q:60,dir:'vert',azi:0,ori:0,v0:null,portee:null,cloison:0,face:'x+'});renderSupplies();saveLocal();refreshViews();}
-function updExtract(i,k,v){marquerPerime();const e=state.extracts[i];if(k==='type'||k==='montage'){e[k]=v;if(k==='type'&&!e.dim)e.dim=v==='fente'?1:0.4;renderExtracts();saveLocal();refreshViews();return;}if(k==='cloison'){e.cloison=parseInt(v)||0;saveLocal();refreshViews();return;}if(k==='face'){e.face=v;saveLocal();refreshViews();return;}if(k==='dim2mm'){const x=parseFloat(v);e.dim2=isNaN(x)?null:x/1000;saveLocal();refreshViews();return;}if(k==='q'){const x=parseFloat(v);e.q=isNaN(x)?0:x;saveLocal();refreshViews();return;}const x=parseFloat(v);if(!isNaN(x))e[k]=x;saveLocal();refreshViews();}
+function updExtract(i,k,v){marquerPerime();const e=state.extracts[i];if(k==='type'||k==='montage'){e[k]=v;if(k==='type'&&!e.dim)e.dim=v==='fente'?1:0.4;renderExtracts();saveLocal();refreshViews();return;}if(k==='cloison'){e.cloison=parseInt(v)||0;clampSupplyZ(e);saveLocal();refreshViews();return;}if(k==='face'){e.face=v;clampSupplyZ(e);saveLocal();refreshViews();return;}if(k==='dim2mm'){const x=parseFloat(v);e.dim2=isNaN(x)?null:x/1000;saveLocal();refreshViews();return;}if(k==='q'){const x=parseFloat(v);e.q=isNaN(x)?0:x;saveLocal();refreshViews();return;}const x=parseFloat(v);if(!isNaN(x))e[k]=x;saveLocal();refreshViews();}
 function delExtract(i){marquerPerime();state.extracts.splice(i,1);renderExtracts();saveLocal();refreshViews();}
 function copierExtract(i){marquerPerime();const e=JSON.parse(JSON.stringify(state.extracts[i]));e.id=uid++;const bb=bboxOf(polyOf(state.room));e.x=clamp((e.x||0)+0.3,bb.x0,bb.x1);e.y=clamp((e.y||0)+0.3,bb.y0,bb.y1);state.extracts.push(e);renderExtracts();saveLocal();refreshViews();}
 function addExtract(){marquerPerime();const bb=bboxOf(polyOf(state.room));state.extracts.push({id:uid++,montage:'plafond',type:'grille',dim:0.4,dim2:null,x:bb.x0+0.3,y:bb.y0+0.3,z:state.room.H,q:0,cloison:0,face:'x+'});renderExtracts();saveLocal();refreshViews();}
@@ -2493,8 +2530,11 @@ function attach2D(){
     if(!drag)return;
     const wasPlan=(drag.kind==='v'||drag.kind==='i');
     const wasObj=!wasPlan;
+    const oDrag=drag.ref||null,kDrag=drag.kind;
     drag=null;
     if(wasPlan){afterPolyEdit();}
+    /* dépôt d'une bouche sur/près d'un meuble → attachement au meuble + face la plus proche */
+    if(oDrag&&(kDrag==='s'||kDrag==='e'))snapOuvertureMeuble(oDrag);
     renderSupplies();renderExtracts();renderMobilier();renderWindows();saveLocal();drawHeatmap();render3D();
     if(!solving){
       if(wasPlan)resoudre(); /* la grille a changé : l'ancien champ n'a plus de sens, on recalcule */
@@ -2599,7 +2639,11 @@ uid=1+allIds();
 normalizeAll();
 sim=state._run?state._run.sim:null;
 if(sim)Object.assign(G,state._run.G);else Object.assign(G,{N:0});
-renderAll();reinitUI();drawHeatmap();render3D();attach2D();attach3D();renderScenarios();renderHistorique();renderComparaison();
+/* init résiliente : chaque bloc est indépendant — une erreur d'affichage ne doit jamais
+   empêcher l'attachement des gestionnaires de souris (attach2D/attach3D) */
+[['renderAll',renderAll],['reinitUI',reinitUI],['drawHeatmap',drawHeatmap],['render3D',render3D]].forEach(p=>{try{p[1]();}catch(e){console.error('init '+p[0]+' :',e);}});
+attach2D();attach3D();
+[['renderScenarios',renderScenarios],['renderHistorique',renderHistorique],['renderComparaison',renderComparaison]].forEach(p=>{try{p[1]();}catch(e){console.error('init '+p[0]+' :',e);}});
 window.addEventListener('resize',()=>{drawHeatmap();render3D();});
 </script>
 </body>

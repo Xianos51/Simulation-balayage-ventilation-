@@ -169,7 +169,7 @@ function rnd(a,b){return a+RNG()*(b-a);}
 function gauss(){let u=0,v=0,s=0;do{u=RNG()*2-1;v=RNG()*2-1;s=u*u+v*v;}while(s>=1||s===0);return u*Math.sqrt(-2*Math.log(s)/s);}
 function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
 function fmt(x,d){if(x==null||isNaN(x))return'—';d=d==null?1:d;return x.toFixed(d).replace('.',',');}
-function postP(f,msg){if(typeof window==='undefined')self.postMessage({type:'progress',f:f,msg:msg});}
+function postP(f,msg,extra){if(typeof window==='undefined')self.postMessage(Object.assign({type:'progress',f:f,msg:msg},extra||{}));}
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 
 /* ================= État ================= */
@@ -1072,10 +1072,10 @@ function solvePoissonField(rhs,useFaces,maxIt,tol){
     for(let c=0;c<G.N;c++)if(!G.solid[c]){m+=p[c];n++;}
     if(n>0){m/=n;for(let c=0;c<G.N;c++)if(!G.solid[c])p[c]-=m;}
     if(it%100===99){
-      if(G._pf)postP(G._pf[0]+(G._pf[1]-G._pf[0])*Math.min(1,(it+1)/G._pf[2]),G._pfM||convStage);
       let rmax=0;
       for(const [i,j,k] of rb.red){const rr=Math.abs(lapRes(p,rhs,i,j,k,useFaces));if(rr>rmax)rmax=rr;}
       for(const [i,j,k] of rb.black){const rr=Math.abs(lapRes(p,rhs,i,j,k,useFaces));if(rr>rmax)rmax=rr;}
+      if(G._pf)postP(G._pf[0]+(G._pf[1]-G._pf[0])*Math.min(1,(it+1)/G._pf[2]),G._pfM||convStage,{it:it+1,maxIt:maxIt,res:rmax,tol:tol,f1:G._pf[1]});
       G.lastConv={stage:convStage,it:it+1,res:rmax};
       if(rmax<tol)break;
     }
@@ -1367,7 +1367,7 @@ function solveTransport(mode,maxIt,tol){
       dmax=Math.max(dmax,transportStep(a,c,i,j,k,res,dir,ext,D,isT,hWall,rhocp));
     }
     if(it%200===199){
-      if(G._pf)postP(G._pf[0]+(G._pf[1]-G._pf[0])*Math.min(1,(it+1)/G._pf[2]),G._pfM||convStage);
+      if(G._pf)postP(G._pf[0]+(G._pf[1]-G._pf[0])*Math.min(1,(it+1)/G._pf[2]),G._pfM||convStage,{it:it+1,maxIt:maxIt,res:dmax,tol:tol,f1:G._pf[1]});
       G.lastConv={stage:convStage,it:it+1,res:dmax};
       if(dmax<tol){if(++okCount>=5)break;}
       else okCount=0;
@@ -1584,7 +1584,7 @@ function buildStreamlines(){
 }
 /* --- Orchestration --- */
 let solving=false,paused=false,stopFlag=false,_worker=null;
-let _solveT0=0;
+let _solveT0=0,_progHist=[];
 
 /* Construit le code du Web Worker inline (Blob) à partir des fonctions du moteur
    sérialisées via .toString() — zéro duplication de code, compatible file://. */
@@ -1625,7 +1625,7 @@ function buildWorkerCode(){
     +'    const kN=G.N/6528;\n'
     +'    post({type:"progress",f:0.02,msg:"Construction de la grille…"});\n'
     +'    buildGrid();buildWindowData();computeSources();buildHeatSources();\n'
-    +'    await checkPause();post({type:"progress",f:0.02,msg:"Champ potentiel (Poisson)…"});\n'
+    +'    await checkPause();post({type:"progress",f:0.02,msg:"Champ potentiel (Poisson)… — grille : "+(G.N>=10000?(Math.round(G.N/1000)+" 000"):G.N)+" cellules"});\n'
     +'    let phi;stage("potentiel",()=>{phi=solvePoissonField(G.S,false,maxIt1,tol1);},0.02,0.06,2000*kN);\n'
     +'    vFromPhi(phi);\n'
     +'    await checkPause();post({type:"progress",f:0.06,msg:"Jets analytiques…"});\n'
@@ -1680,10 +1680,32 @@ function solvePiece(piece){
       const d=e.data;
       if(d.type==='progress'){
         let t=d.msg;
+        const now=performance.now();
+        if(d.it!=null){
+          if(!_progHist.length||d.it<_progHist[_progHist.length-1].it)_progHist.length=0;
+          _progHist.push({t:now/1000,it:d.it,res:d.res});
+          if(_progHist.length>6)_progHist.shift();
+        }
         if(d.f>0.02&&d.f<1&&_solveT0){
-          const el=(performance.now()-_solveT0)/1000;
-          const eta=el*(1-d.f)/Math.max(0.03,d.f);
+          const el=(now-_solveT0)/1000;
+          let eta=null;
+          if(d.it!=null&&d.res>0&&d.tol>0&&_progHist.length>=2){
+            const a=_progHist[0],b=_progHist[_progHist.length-1];
+            const dIt=b.it-a.it;
+            if(dIt>0){
+              const dtIt=(b.t-a.t)/1000/dIt;
+              if(b.res<=d.tol)eta=0;
+              else{
+                const rho=Math.pow(b.res/a.res,1/dIt);
+                const itRem=(rho<0.9999&&b.res>a.res)?Math.ceil(Math.log(d.tol/b.res)/Math.log(rho)):(d.maxIt-b.it);
+                eta=Math.max(0,itRem)*dtIt;
+              }
+            }
+          }
+          if(eta==null)eta=el*(1-d.f)/Math.max(0.03,d.f);
+          else if(d.f1!=null&&d.f1<1)eta+=el*(1-d.f1)/d.f1;
           if(el>2)t+=' — reste ≈ '+(eta<90?Math.max(3,Math.round(eta))+' s':fmt(eta/60,0)+' min');
+          if(d.it!=null)t+=' (it '+fmt(d.it,0)+')';
         }
         setP(d.f,t);
       }

@@ -276,7 +276,7 @@ function montageLabel(m){
 }
 const FACE_LABEL={'x+':'face +x (est)','x-':'face −x (ouest)','y+':'face +y (nord)','y-':'face −y (sud)','z+':'face supérieure (dessus, souffle vers le haut)'};
 
-const APP_VERSION='2026-12-01b';
+const APP_VERSION='2026-12-01d';
 const $=s=>document.querySelector(s);
 const PRESETS={
   'Table':{L:1.6,l:0.8,H:0.75},'Bureau':{L:1.4,l:0.7,H:0.75},'Chaise':{L:0.45,l:0.45,H:0.9},
@@ -749,14 +749,6 @@ function renderMobilier(){
     <label>l (m)<input type="number" step="0.05" value="${m.l}" oninput="updMeuble(${i},'l',this.value)"></label>
     <label>H (m)<input type="number" step="0.05" value="${m.H}" oninput="updMeuble(${i},'H',this.value)"></label>
     <label title="Charge thermique dissipée par cet élément (occupant, bureautique, éclairage…). Négatif = source de froid.">charge (W)<input type="number" step="10" value="${m.pW==null?0:m.pW}" oninput="updMeuble(${i},'pW',this.value)"></label>
-    <button class="mini" onclick="addSupplyOnMeuble(${i})" title="Ajouter un soufflage posé sur ce meuble (face supérieure)">+ soufflage</button>
-    <button class="mini" onclick="addExtractOnMeuble(${i})" title="Ajouter une reprise posée sur ce meuble (face supérieure)">+ reprise</button>
-    <button class="mini" onclick="addSupplyOnMeuble(${i})" title="Ajouter un soufflage posé sur ce meuble (face supérieure)">+ soufflage</button>
-    <button class="mini" onclick="addExtractOnMeuble(${i})" title="Ajouter une reprise posée sur ce meuble (face supérieure)">+ reprise</button>
-    <button class="mini" onclick="addSupplyOnMeuble(${i})" title="Ajouter un soufflage posé sur ce meuble (face supérieure)">+ soufflage</button>
-    <button class="mini" onclick="addExtractOnMeuble(${i})" title="Ajouter une reprise posée sur ce meuble (face supérieure)">+ reprise</button>
-    <button class="mini" onclick="addSupplyOnMeuble(${i})" title="Ajouter un soufflage posé sur CE meuble (face supérieure)">+ soufflage</button>
-    <button class="mini" onclick="addExtractOnMeuble(${i})" title="Ajouter une reprise posée sur ce meuble (face supérieure)">+ reprise</button>
     <button class="mini" onclick="copierMeuble(${i})" title="Dupliquer cet élément">⧉</button><button class="mini" onclick="delMeuble(${i})">✕</button></div>`).join('');
 }
 function renderSimParams(){
@@ -789,54 +781,6 @@ function renderAffParams(){
 }
 function updRoom(k,v){marquerPerime();if(k==='toit'||k==='Hr'&&!isNaN(parseFloat(v))&&v!==''){if(k==='toit'){state.room.toit=v;if(v!=='plat'&&(state.room.Hr==null||state.room.Hr<=state.room.H))state.room.Hr=Math.round(state.room.H*1.6*10)/10;renderPiece();saveLocal();renderAffParams();refreshViews();return;}}const x=parseFloat(v);if(!isNaN(x))state.room[k]=x;saveLocal();renderAffParams();refreshViews();}
 function updSupply(i,k,v){marquerPerime();const b=state.supplies[i];if(k==='type'||k==='montage'){b[k]=v;if(k==='type'&&!b.dim)b.dim=v==='fente'?1:0.25;renderSupplies();saveLocal();refreshViews();return;}if(k==='cloison'){b.cloison=parseInt(v)||0;clampSupplyZ(b);renderSupplies();saveLocal();refreshViews();return;}if(k==='face'){b.face=v;clampSupplyZ(b);renderSupplies();saveLocal();refreshViews();return;}if(k==='dim2mm'){const x=parseFloat(v);b.dim2=isNaN(x)?null:x/1000;saveLocal();refreshViews();return;}if(k==='v0'||k==='portee'){const x=parseFloat(v);b[k]=(isNaN(x)||x<=0)?null:x;renderSupplies();saveLocal();refreshViews();return;}const x=parseFloat(v);b[k]=isNaN(x)?v:x;saveLocal();refreshViews();}
-function addSupplyOnMeuble(mi){
-  marquerPerime();
-  const m=state.mobilier[mi];if(!m)return;
-  state.supplies.push({id:uid++,montage:'cloison',type:'grille',dim:0.3,dim2:null,x:m.x+m.L/2,y:m.y+m.l/2,z:m.z+m.H,q:60,dir:'vert',azi:0,ori:0,v0:null,portee:null,cloison:mi,face:'z+'});
-  renderSupplies();saveLocal();refreshViews();
-}
-function addExtractOnMeuble(mi){
-  marquerPerime();
-  const m=state.mobilier[mi];if(!m)return;
-  state.extracts.push({id:uid++,montage:'cloison',type:'grille',dim:0.3,dim2:null,x:m.x+m.L/2,y:m.y+m.l/2,z:m.z+m.H,q:0,cloison:mi,face:'z+'});
-  renderExtracts();saveLocal();refreshViews();
-}
-function addSupplyOnMeuble(mi){
-  marquerPerime();
-  const m=state.mobilier[mi];if(!m)return;
-  state.supplies.push({id:uid++,montage:'cloison',type:'grille',dim:0.3,dim2:null,x:m.x+m.L/2,y:m.y+m.l/2,z:m.z+m.H,q:60,dir:'vert',azi:0,ori:0,v0:null,portee:null,cloison:mi,face:'z+'});
-  renderSupplies();saveLocal();refreshViews();
-}
-function addExtractOnMeuble(mi){
-  marquerPerime();
-  const m=state.mobilier[mi];if(!m)return;
-  state.extracts.push({id:uid++,montage:'cloison',type:'grille',dim:0.3,dim2:null,x:m.x+m.L/2,y:m.y+m.l/2,z:m.z+m.H,q:0,cloison:mi,face:'z+'});
-  renderExtracts();saveLocal();refreshViews();
-}
-function addSupplyOnMeuble(mi){
-  marquerPerime();
-  const m=state.mobilier[mi];if(!m)return;
-  state.supplies.push({id:uid++,montage:'cloison',type:'grille',dim:0.3,dim2:null,x:m.x+m.L/2,y:m.y+m.l/2,z:m.z+m.H,q:60,dir:'vert',azi:0,ori:0,v0:null,portee:null,cloison:mi,face:'z+'});
-  renderSupplies();saveLocal();refreshViews();
-}
-function addExtractOnMeuble(mi){
-  marquerPerime();
-  const m=state.mobilier[mi];if(!m)return;
-  state.extracts.push({id:uid++,montage:'cloison',type:'grille',dim:0.3,dim2:null,x:m.x+m.L/2,y:m.y+m.l/2,z:m.z+m.H,q:0,cloison:mi,face:'z+'});
-  renderExtracts();saveLocal();refreshViews();
-}
-function addSupplyOnMeuble(mi){
-  marquerPerime();
-  const m=state.mobilier[mi];if(!m)return;
-  state.supplies.push({id:uid++,montage:'cloison',type:'grille',dim:0.3,dim2:null,x:m.x+m.L/2,y:m.y+m.l/2,z:m.z+m.H,q:60,dir:'vert',azi:0,ori:0,v0:null,portee:null,cloison:mi,face:'z+'});
-  renderSupplies();saveLocal();refreshViews();
-}
-function addExtractOnMeuble(mi){
-  marquerPerime();
-  const m=state.mobilier[mi];if(!m)return;
-  state.extracts.push({id:uid++,montage:'cloison',type:'grille',dim:0.3,dim2:null,x:m.x+m.L/2,y:m.y+m.l/2,z:m.z+m.H,q:0,cloison:mi,face:'z+'});
-  renderExtracts();saveLocal();refreshViews();
-}
 function delSupply(i){marquerPerime();state.supplies.splice(i,1);renderSupplies();saveLocal();refreshViews();}
 function copierSupply(i){marquerPerime();const b=JSON.parse(JSON.stringify(state.supplies[i]));b.id=uid++;const bb=bboxOf(polyOf(state.room));b.x=clamp((b.x||0)+0.3,bb.x0,bb.x1);b.y=clamp((b.y||0)+0.3,bb.y0,bb.y1);state.supplies.push(b);renderSupplies();saveLocal();refreshViews();}
 function addSupply(){marquerPerime();const bb=bboxOf(polyOf(state.room));state.supplies.push({id:uid++,montage:'plafond',type:'rond',dim:0.25,dim2:null,x:(bb.x0+bb.x1)/2,y:(bb.y0+bb.y1)/2,z:state.room.H,q:60,dir:'vert',azi:0,ori:0,v0:null,portee:null,cloison:0,face:'x+'});renderSupplies();saveLocal();refreshViews();}

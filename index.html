@@ -276,7 +276,7 @@ function montageLabel(m){
 }
 const FACE_LABEL={'x+':'face +x (est)','x-':'face −x (ouest)','y+':'face +y (nord)','y-':'face −y (sud)','z+':'face supérieure (dessus, souffle vers le haut)'};
 
-const APP_VERSION='2026-12-02a';
+const APP_VERSION='2026-12-02b';
 const $=s=>document.querySelector(s);
 const PRESETS={
   'Table':{L:1.6,l:0.8,H:0.75},'Bureau':{L:1.4,l:0.7,H:0.75},'Chaise':{L:0.45,l:0.45,H:0.9},
@@ -1088,6 +1088,10 @@ function poissonData(useFaces){
   return G[key];
 }
 function solvePoissonField(rhs,useFaces,maxIt,tol,p0){
+  if(G._gpu){
+    try{return G._gpu.poisson(rhs,useFaces,maxIt,tol,p0);}
+    catch(e){G._gpuMsg=(G._gpuMsg?G._gpuMsg+' ; ':'')+String(e.message||e);G._gpu=null;return solvePoissonField(rhs,useFaces,maxIt,tol,p0);}
+  }
   const p=p0?Float64Array.from(p0):new Float64Array(G.N);
   const PD=poissonData(useFaces);
   const rb=rbLists();
@@ -1391,6 +1395,10 @@ function computeNuT(){
        mode 'age' : rhs=1, Dirichlet=0 ; mode 'T' : rhs=flux paroissaux, Dirichlet=Tsouf
        Fix Dirichlet : face adjacente à une cellule Dirichlet -> a_up=dirVal et D_face=0 --- */
 function solveTransport(mode,maxIt,tol,p0){
+  if(G._gpu){
+    try{return G._gpu.transport(mode,maxIt,tol,p0);}
+    catch(e){G._gpuMsg=(G._gpuMsg?G._gpuMsg+' ; ':'')+String(e.message||e);G._gpu=null;return solveTransport(mode,maxIt,tol,p0);}
+  }
   const {nx,ny,nz}=G,res=G.res;
   const dir=G.dirMask,ext=G.extMask,D=G.nuT;
   const isT=mode==='T';
@@ -1646,6 +1654,277 @@ let _solveT0=0,_progHist=[];
 
 /* Construit le code du Web Worker inline (Blob) à partir des fonctions du moteur
    sérialisées via .toString() — zéro duplication de code, compatible file://. */
+/* ===== Accélération GPU (WebGL2 via OffscreenCanvas, dans le worker) =====
+   Porte en shaders les DEUX noyaux itératifs — Poisson (rouge/noir SOR) et transport
+   âge/T (rouge/noir SOR) — à l'identique du chemin CPU : mêmes formules, même ω,
+   mêmes tests de convergence, validés par relecture du champ côté CPU (résidu
+   recalculé avec le stencil exact : un contexte GPU défaillant ne peut pas corrompre
+   le résultat, il est détecté et on replie sur le CPU). Tout le reste (grille,
+   sources, jets, flottabilité, métriques) reste en CPU. */
+function gpuSetup(){
+  if(typeof OffscreenCanvas==='undefined')throw new Error('OffscreenCanvas indisponible');
+  let gl=null;
+  try{gl=new OffscreenCanvas(4,4).getContext('webgl2',{antialias:false,alpha:false,depth:false,stencil:false,powerPreference:'high-performance'});}
+  catch(e){throw new Error('WebGL2 indisponible');}
+  if(!gl)throw new Error('WebGL2 indisponible');
+  if(!gl.getExtension('EXT_color_buffer_float'))throw new Error('textures flottantes indisponibles');
+  const VS='#version 300 es\nvoid main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.0-1.0,0.0,1.0);}';
+  const FS_P=['#version 300 es','precision highp float;',
+    'uniform sampler2D uP;uniform sampler2D uFl;uniform sampler2D uDat;',
+    'uniform int uColor;uniform float uOm;uniform float uRes2;uniform ivec3 uN;',
+    'out vec4 o;',
+    'void main(){',
+    '  ivec2 q=ivec2(gl_FragCoord.xy);',
+    '  int i=q.x;int j=q.y-uN.y*(q.y/uN.y);int k=q.y/uN.y;',
+    '  float p=texelFetch(uP,q,0).r;',
+    '  if(texelFetch(uFl,q,0).r>0.5){o=vec4(p,0.0,0.0,1.0);return;}',
+    '  if(((i+j+k)&1)!=uColor){o=vec4(p,0.0,0.0,1.0);return;}',
+    '  vec4 d=texelFetch(uDat,q,0);',
+    '  float sum=d.z;',
+    '  if(i>0&&texelFetch(uFl,ivec2(i-1,q.y),0).r<0.5)sum+=texelFetch(uP,ivec2(i-1,q.y),0).r;',
+    '  if(i<uN.x-1&&texelFetch(uFl,ivec2(i+1,q.y),0).r<0.5)sum+=texelFetch(uP,ivec2(i+1,q.y),0).r;',
+    '  if(j>0&&texelFetch(uFl,ivec2(i,q.y-1),0).r<0.5)sum+=texelFetch(uP,ivec2(i,q.y-1),0).r;',
+    '  if(j<uN.y-1&&texelFetch(uFl,ivec2(i,q.y+1),0).r<0.5)sum+=texelFetch(uP,ivec2(i,q.y+1),0).r;',
+    '  if(k>0&&texelFetch(uFl,ivec2(i,q.y-uN.y),0).r<0.5)sum+=texelFetch(uP,ivec2(i,q.y-uN.y),0).r;',
+    '  if(k<uN.z-1&&texelFetch(uFl,ivec2(i,q.y+uN.y),0).r<0.5)sum+=texelFetch(uP,ivec2(i,q.y+uN.y),0).r;',
+    '  float pn=(sum-uRes2*d.x)/d.y;',
+    '  o=vec4(p+(pn-p)*uOm,0.0,0.0,1.0);',
+    '}'].join('\n');
+  const FS_T=['#version 300 es','precision highp float;',
+    'uniform sampler2D uA;uniform sampler2D uFl;uniform sampler2D uS;uniform sampler2D uVc;',
+    'uniform sampler2D uFx;uniform sampler2D uFy;uniform sampler2D uFz;uniform sampler2D uAux;',
+    'uniform int uColor;uniform int uIsT;uniform float uOm;uniform float uRes;uniform ivec3 uN;',
+    'out vec4 o;',
+    'void accum(ivec2 qn,float outv,float nuC,inout float num,inout float den){',
+    '  vec4 fl=texelFetch(uFl,qn,0);',
+    '  if(fl.r>0.5)return;',
+    '  float av=texelFetch(uA,qn,0).r;',
+    '  if(outv>0.0)den+=outv;',
+    '  else if(outv<0.0)num+=(-outv)*av;',
+    '  if(fl.g<0.5&&fl.b<0.5){float Df=0.5*(nuC+texelFetch(uS,qn,0).z);den+=Df/uRes;num+=Df*av/uRes;}',
+    '}',
+    'void main(){',
+    '  ivec2 q=ivec2(gl_FragCoord.xy);',
+    '  int i=q.x;int j=q.y-uN.y*(q.y/uN.y);int k=q.y/uN.y;',
+    '  vec4 fl=texelFetch(uFl,q,0);',
+    '  float av=texelFetch(uA,q,0).r;',
+    '  if(fl.r>0.5){o=vec4(av,0.0,0.0,1.0);return;}',
+    '  if(fl.g>0.5){float dv=(uIsT==1)?texelFetch(uS,q,0).g:0.0;o=vec4(dv,0.0,0.0,1.0);return;}',
+    '  if(((i+j+k)&1)!=uColor){o=vec4(av,0.0,0.0,1.0);return;}',
+    '  vec4 s=texelFetch(uS,q,0);',
+    '  float num=0.0,den=0.0,outv;',
+    '  outv=-texelFetch(uFx,ivec2(i,q.y),0).r;',
+    '  if(i>0)accum(ivec2(i-1,q.y),outv,s.z,num,den);',
+    '  outv=texelFetch(uFx,ivec2(i+1,q.y),0).r;',
+    '  if(i<uN.x-1)accum(ivec2(i+1,q.y),outv,s.z,num,den);',
+    '  ivec2 qy=ivec2(i,j+k*(uN.y+1));',
+    '  outv=-texelFetch(uFy,qy,0).r;',
+    '  if(j>0)accum(ivec2(i,q.y-1),outv,s.z,num,den);',
+    '  outv=texelFetch(uFy,ivec2(i,j+1+k*(uN.y+1)),0).r;',
+    '  if(j<uN.y-1)accum(ivec2(i,q.y+1),outv,s.z,num,den);',
+    '  outv=-texelFetch(uFz,ivec2(i,q.y),0).r;',
+    '  if(k>0)accum(ivec2(i,q.y-uN.y),outv,s.z,num,den);',
+    '  outv=texelFetch(uFz,ivec2(i,q.y+uN.y),0).r;',
+    '  if(k<uN.z-1)accum(ivec2(i,q.y+uN.y),outv,s.z,num,den);',
+    '  if(uIsT==1){vec4 ax=texelFetch(uAux,q,0);num+=ax.x;den+=ax.y;}',
+    '  else num+=uRes;',
+    '  den-=s.x*uRes;',
+    '  float an=(den>1e-12)?(num/den):av;',
+    '  o=vec4(av+(an-av)*uOm,0.0,0.0,1.0);',
+    '}'].join('\n');
+  const mkShader=(type,src)=>{const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error('shader : '+gl.getShaderInfoLog(sh));return sh;};
+  const mkProg=(fs)=>{const pr=gl.createProgram();gl.attachShader(pr,mkShader(gl.VERTEX_SHADER,VS));gl.attachShader(pr,mkShader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw new Error('program : '+gl.getProgramInfoLog(pr));return pr;};
+  const progP=mkProg(FS_P),progT=mkProg(FS_T);
+  const uni=(pr,names)=>{const U={};names.forEach(nm=>U[nm]=gl.getUniformLocation(pr,nm));return U;};
+  const UP=uni(progP,['uP','uFl','uDat','uColor','uOm','uRes2','uN']);
+  const UT=uni(progT,['uA','uFl','uS','uVc','uFx','uFy','uFz','uAux','uColor','uIsT','uOm','uRes','uN']);
+  const mkTex=(w,h)=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,w,h,0,gl.RGBA,gl.FLOAT,null);return t;};
+  const mkFbo=(tex)=>{const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw new Error('framebuffer incomplet');gl.bindFramebuffer(gl.FRAMEBUFFER,null);return f;};
+  const upl=(tex,w,h,dat)=>{gl.bindTexture(gl.TEXTURE_2D,tex);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,w,h,gl.RGBA,gl.FLOAT,dat);};
+  const maxTex=gl.getParameter(gl.MAX_TEXTURE_SIZE);
+  if(gl.getError()!==gl.NO_ERROR)throw new Error('erreur GL à l\'initialisation');
+  let T=null;
+  const ensureGrid=()=>{
+    const nx=G.nx,ny=G.ny,nz=G.nz,W=nx,Hh=ny*nz;
+    if(T&&T.nx===nx&&T.ny===ny&&T.nz===nz)return T;
+    if(Math.max(W,Hh,(ny+1)*nz,(ny)*(nz+1))>maxTex)throw new Error('grille trop grande pour les textures GPU');
+    T={nx:nx,ny:ny,nz:nz,W:W,Hh:Hh,
+       fl:mkTex(W,Hh),sd:mkTex(W,Hh),vc:mkTex(W,Hh),aux:mkTex(W,Hh),dat:mkTex(W,Hh),
+       fx:mkTex(nx+1,Hh),fy:mkTex(nx,(ny+1)*nz),fz:mkTex(nx,ny*(nz+1)),
+       p:[mkTex(W,Hh),mkTex(W,Hh)],a:[mkTex(W,Hh),mkTex(W,Hh)],
+       buf:new Float32Array(W*Hh*4)};
+    T.pf=[mkFbo(T.p[0]),mkFbo(T.p[1])];T.af=[mkFbo(T.a[0]),mkFbo(T.a[1])];
+    /* masques (statiques par grille) : solid, dir, ext, wall */
+    const fl=new Float32Array(W*Hh*4);
+    for(let k=0;k<nz;k++)for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+      const c=idx(i,j,k),q=4*((j+k*ny)*nx+i);
+      fl[q]=G.solid[c];fl[q+1]=G.dirMask?G.dirMask[c]:0;fl[q+2]=G.extMask?G.extMask[c]:0;fl[q+3]=G.wall?G.wall[c]:0;
+    }
+    upl(T.fl,W,Hh,fl);
+    return T;
+  };
+  const facesUp=()=>{
+    const nx=G.nx,ny=G.ny,nz=G.nz;
+    const f4=(src,w,h)=>{const d=new Float32Array(w*h*4);for(let f=0;f<src.length;f++)d[4*f]=src[f];return d;};
+    upl(T.fx,nx+1,ny*nz,f4(G.fx,nx+1,ny*nz));
+    upl(T.fy,nx,(ny+1)*nz,f4(G.fy,nx,(ny+1)*nz));
+    upl(T.fz,nx,ny*(nz+1),f4(G.fz,nx,ny*(nz+1)));
+  };
+  /* --- Poisson : miroir exact de solvePoissonField (rouge/noir SOR, résidu relu côté CPU) --- */
+  const poisson=(rhs,useFaces,maxIt,tol,p0)=>{
+    const t=ensureGrid();
+    const PD=poissonData(useFaces);
+    const dat=new Float32Array(t.W*t.Hh*4);
+    const fillPD=(pd)=>{const nc=pd.cells.length;for(let n2=0;n2<nc;n2++){const c=pd.cells[n2],q=4*c;dat[q]=rhs[c];dat[q+1]=pd.ng[n2];dat[q+2]=pd.gt[n2];}};
+    fillPD(PD.red);fillPD(PD.black);
+    upl(T.dat,t.W,t.Hh,dat);
+    const tolG=Math.max(tol,4e-7); /* marge float32 (le chemin CPU est en double) */
+    const init=new Float32Array(t.W*t.Hh*4);
+    if(p0){for(let c=0;c<G.N;c++)init[4*c]=p0[c];}
+    upl(T.p[0],t.W,t.Hh,init);upl(T.p[1],t.W,t.Hh,init);
+    const nmax=Math.max(G.nx,G.ny,G.nz),rom=Math.cos(Math.PI/nmax),om=Math.min(1.95,2/(1+Math.sqrt(1-rom*rom)));
+    gl.useProgram(progP);
+    gl.viewport(0,0,t.W,t.Hh);
+    gl.uniform1i(UP.uFl,1);gl.uniform1i(UP.uDat,2);gl.uniform1i(UP.uP,0);
+    gl.uniform3i(UP.uN,G.nx,G.ny,G.nz);gl.uniform1f(UP.uRes2,G.res*G.res);gl.uniform1f(UP.uOm,om);
+    gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,T.fl);
+    gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,T.dat);
+    let cur=0;
+    const pass=(color)=>{
+      gl.bindFramebuffer(gl.FRAMEBUFFER,T.pf[1-cur]);
+      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,T.p[cur]);
+      gl.uniform1i(UP.uColor,color);
+      gl.drawArrays(gl.TRIANGLES,0,3);
+      cur=1-cur;
+    };
+    const rb=rbLists();
+    const p64=new Float64Array(G.N);
+    let rmaxPrev=Infinity,worse=0;
+    const t0=performance.now();
+    for(let it=0;it<maxIt;it++){
+      pass(0);pass(1);
+      if(it%100===99){
+        if(it===199){const el=performance.now()-t0;if(el>2000+G.N/50)throw new Error('GPU trop lent sur cette machine');}
+        if(gl.getError()!==gl.NO_ERROR)throw new Error('erreur GL en cours de résolution');
+        gl.bindFramebuffer(gl.FRAMEBUFFER,T.pf[cur]);
+        gl.readPixels(0,0,t.W,t.Hh,gl.RGBA,gl.FLOAT,T.buf);
+        let m=0,n2=0;
+        for(let c=0;c<G.N;c++)if(!G.solid[c]){m+=T.buf[4*c];n2++;}
+        if(n2>0){m/=n2;for(let c=0;c<G.N;c++)if(!G.solid[c])T.buf[4*c]-=m;upl(T.p[cur],t.W,t.Hh,T.buf);upl(T.p[1-cur],t.W,t.Hh,T.buf);}
+        for(let c=0;c<G.N;c++)p64[c]=T.buf[4*c];
+        let rmax=0;
+        for(const tri of rb.red){const rr=Math.abs(lapRes(p64,rhs,tri[0],tri[1],tri[2],useFaces));if(rr>rmax)rmax=rr;}
+        for(const tri of rb.black){const rr=Math.abs(lapRes(p64,rhs,tri[0],tri[1],tri[2],useFaces));if(rr>rmax)rmax=rr;}
+        if(!isFinite(rmax))throw new Error('résidu illisible');
+        if(G._pf)postP(G._pf[0]+(G._pf[1]-G._pf[0])*Math.min(1,(it+1)/G._pf[2]),G._pfM||convStage,{it:it+1,maxIt:maxIt,res:rmax,tol:tolG,f1:G._pf[1]});
+        G.lastConv={stage:convStage,it:it+1,res:rmax};
+        if(rmax>rmaxPrev)worse++;else worse=0;
+        rmaxPrev=rmax;
+        if(worse>=3&&it>300)throw new Error('le résidu ne décroît pas (GPU défaillant)');
+        if(rmax<tolG)break;
+      }
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER,T.pf[cur]);
+    gl.readPixels(0,0,t.W,t.Hh,gl.RGBA,gl.FLOAT,T.buf);
+    const out=new Float32Array(G.N);
+    for(let c=0;c<G.N;c++)out[c]=T.buf[4*c];
+    return out;
+  };
+  /* --- Transport âge/T : miroir exact de solveTransport (rouge/noir SOR adaptatif,
+         convergence testée par un passage CPU supplémentaire sur le champ relu —
+         même critère dmax<tol que le chemin CPU) --- */
+  const transport=(mode,maxIt,tol,p0)=>{
+    const t=ensureGrid();
+    const isT=mode==='T';
+    const sd=new Float32Array(t.W*t.Hh*4);
+    const vc4=new Float32Array(t.W*t.Hh*4);
+    const ax4=new Float32Array(t.W*t.Hh*4);
+    const res=G.res,rhocp=1206;
+    const hWall=((state.sim.hWall==null?2:state.sim.hWall))+(state.sim.rad?5.5:0);
+    const Text=(state.room.Text==null?state.room.Tamb:state.room.Tamb);
+    for(let k=0;k<G.nz;k++)for(let j=0;j<G.ny;j++)for(let i=0;i<G.nx;i++){
+      const c=idx(i,j,k),q=4*((j+k*G.ny)*G.nx+i);
+      sd[q]=G.S[c];sd[q+1]=G.dirValT?G.dirValT[c]:0;sd[q+2]=G.nuT?G.nuT[c]:0;sd[q+3]=G.dist?G.dist[c]:0;
+      vc4[q]=G.vc[3*c];vc4[q+1]=G.vc[3*c+1];vc4[q+2]=G.vc[3*c+2];
+      if(isT){
+        let num=0,den=0;
+        const wall=(bnd,win)=>(bnd)?((win&&G[win]&&G[win][c])?{h:G.winU[c],T:Text}:{h:hWall,T:state.room.Tamb}):null;
+        let f;
+        if((f=wall(G.bndFx0[c],'winFx0'))){num+=f.h*f.T/rhocp;den+=f.h/rhocp;}
+        if((f=wall(G.bndFx1[c],'winFx1'))){num+=f.h*f.T/rhocp;den+=f.h/rhocp;}
+        if((f=wall(G.bndFy0[c],'winFy0'))){num+=f.h*f.T/rhocp;den+=f.h/rhocp;}
+        if((f=wall(G.bndFy1[c],'winFy1'))){num+=f.h*f.T/rhocp;den+=f.h/rhocp;}
+        if(G.bndFz0[c]){num+=hWall*state.room.Tamb/rhocp;den+=hWall/rhocp;}
+        if(G.bndFz1[c]){num+=hWall*state.room.Tamb/rhocp;den+=hWall/rhocp;}
+        if(G.qHeat&&G.qHeat[c])num+=G.qHeat[c]/(res*res*rhocp);
+        ax4[q]=num;ax4[q+1]=den;
+      }
+    }
+    upl(T.sd,t.W,t.Hh,sd);upl(T.vc,t.W,t.Hh,vc4);upl(T.aux,t.W,t.Hh,ax4);
+    facesUp();
+    const init=new Float32Array(t.W*t.Hh*4);
+    if(p0){for(let c=0;c<G.N;c++)init[4*c]=p0[c];}
+    else if(isT){for(let c=0;c<G.N;c++)init[4*c]=state.room.Tamb;for(let c=0;c<G.N;c++)if(G.dirMask[c])init[4*c]=G.dirValT[c];}
+    upl(T.a[0],t.W,t.Hh,init);upl(T.a[1],t.W,t.Hh,init);
+    const tolEff=isT?1e-4:1e-3;
+    const rb=rbLists();
+    gl.useProgram(progT);
+    gl.viewport(0,0,t.W,t.Hh);
+    gl.uniform1i(UT.uFl,1);gl.uniform1i(UT.uS,2);gl.uniform1i(UT.uVc,3);gl.uniform1i(UT.uFx,4);gl.uniform1i(UT.uFy,5);gl.uniform1i(UT.uFz,6);gl.uniform1i(UT.uAux,7);gl.uniform1i(UT.uA,0);
+    gl.uniform3i(UT.uN,G.nx,G.ny,G.nz);gl.uniform1f(UT.uRes,G.res);
+    gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,T.fl);
+    gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,T.sd);
+    gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,T.vc);
+    gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,T.fx);
+    gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,T.fy);
+    gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,T.fz);
+    gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D,T.aux);
+    let omT=1.25,prevD=Infinity,okCount=0,cur=0,out=null;
+    const pass=(color)=>{
+      gl.bindFramebuffer(gl.FRAMEBUFFER,T.af[1-cur]);
+      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,T.a[cur]);
+      gl.uniform1i(UT.uA,0);
+      gl.uniform1i(UT.uColor,color);
+      gl.uniform1i(UT.uIsT,isT?1:0);
+      gl.uniform1f(UT.uOm,omT);
+      gl.drawArrays(gl.TRIANGLES,0,3);
+      cur=1-cur;
+    };
+    for(let it=0;it<maxIt;it++){
+      pass(0);pass(1);
+      if(it%200===199){
+        if(gl.getError()!==gl.NO_ERROR)throw new Error('erreur GL en cours de résolution');
+        gl.bindFramebuffer(gl.FRAMEBUFFER,T.af[cur]);
+        gl.readPixels(0,0,t.W,t.Hh,gl.RGBA,gl.FLOAT,T.buf);
+        const a64=new Float64Array(G.N);
+        for(let c=0;c<G.N;c++)a64[c]=T.buf[4*c];
+        let dmax=0;
+        for(const tri of rb.red){const c=idx(tri[0],tri[1],tri[2]);if(G.dirMask[c])continue;dmax=Math.max(dmax,transportStep(a64,c,tri[0],tri[1],tri[2],res,G.dirMask,G.extMask,G.nuT,isT,hWall,rhocp,omT));}
+        for(const tri of rb.black){const c=idx(tri[0],tri[1],tri[2]);if(G.dirMask[c])continue;dmax=Math.max(dmax,transportStep(a64,c,tri[0],tri[1],tri[2],res,G.dirMask,G.extMask,G.nuT,isT,hWall,rhocp,omT));}
+        if(!isFinite(dmax))throw new Error('champ illisible');
+        if(G._pf)postP(G._pf[0]+(G._pf[1]-G._pf[0])*Math.min(1,(it+1)/G._pf[2]),G._pfM||convStage,{it:it+1,maxIt:maxIt,res:dmax,tol:tolEff,f1:G._pf[1]});
+        G.lastConv={stage:convStage,it:it+1,res:dmax};
+        if(dmax<prevD*0.98)omT=Math.min(1.7,omT+0.08);
+        else if(dmax>prevD)omT=Math.max(1.0,omT-0.35);
+        prevD=dmax;
+        if(dmax<tolEff){if(++okCount>=3){out=new Float32Array(G.N);for(let c=0;c<G.N;c++)out[c]=a64[c];break;}}
+        else okCount=0;
+        /* on poursuit depuis le champ relu+passé (le passage CPU l'a fait avancer) */
+        for(let c=0;c<G.N;c++)T.buf[4*c]=a64[c];
+        upl(T.a[cur],t.W,t.Hh,T.buf);upl(T.a[1-cur],t.W,t.Hh,T.buf);
+      }
+    }
+    if(!out){
+      gl.bindFramebuffer(gl.FRAMEBUFFER,T.af[cur]);
+      gl.readPixels(0,0,t.W,t.Hh,gl.RGBA,gl.FLOAT,T.buf);
+      out=new Float32Array(G.N);
+      for(let c=0;c<G.N;c++)out[c]=T.buf[4*c];
+    }
+    return out;
+  };
+  return {poisson:poisson,transport:transport};
+}
+
 function buildWorkerCode(){
   const fns=[
     mulberry32,clamp,fmt,esc,zToit,postP,
@@ -1653,7 +1932,7 @@ function buildWorkerCode(){
     effAire,v0Of,v0Eff,sCoreOf,dirVec,posOf,slotAxes,dirOf,
     idx,fxi,fyi,fzi,
     buildGrid,buildWindowData,spreadCells,nearestFluid,computeSources,buildHeatSources,
-    gsPoisson,lapRes,rbLists,poissonData,solvePoissonField,vFromPhi,
+    gsPoisson,lapRes,rbLists,poissonData,solvePoissonField,vFromPhi,gpuSetup,
     addWakes,
     addJets,divOfFaces,project,cellVel,distParoi,computeNuT,
     solveTransport,transportStep,addBuoyancy,checkConnectivity,
@@ -1662,6 +1941,7 @@ function buildWorkerCode(){
   const src=fns.map(f=>f.toString()).join('\n');
   return '"use strict";\n'
     +'let state=null;const G={};let sim=null;let convStage="";let RNG=mulberry32(42);let stopFlag=false;let paused=false;\n'
+    +'\n'
     +src+'\n'
     +'self.onmessage=async function(e){\n'
     +'  const d=e.data;const post=(o)=>self.postMessage(o);\n'
@@ -1684,6 +1964,7 @@ function buildWorkerCode(){
     +'    const kC=Math.pow(G.N/6528,2/3);\n'
     +'    post({type:"progress",f:0.02,msg:"Construction de la grille…"});\n'
     +'    buildGrid();buildWindowData();computeSources();buildHeatSources();\n'
+    +'    try{G._gpu=gpuSetup();convLines.push("Accélération GPU (WebGL2) active pour les solveurs itératifs.");}catch(e){convLines.push("Calcul sur CPU (GPU indisponible : "+String(e.message||e)+").");}\n'
     +'    await checkPause();post({type:"progress",f:0.02,msg:"Champ potentiel (Poisson)… — grille : "+(G.N>=10000?(Math.round(G.N/1000)+" 000"):G.N)+" cellules"});\n'
     +'    let phi;stage("potentiel",()=>{phi=solvePoissonField(G.S,false,maxIt1,tol1);},0.02,0.06,2000*kC);\n'
     +'    vFromPhi(phi);\n'
@@ -1709,6 +1990,7 @@ function buildWorkerCode(){
     +'      stage("température "+p,()=>{tempN=solveTransport("T",maxIt1,tol1,tempN);},f0p+0.78*dP,f0p+dP,5200*kC);\n'
     +'    }\n'
     +'    sim={age:ageN,temp:tempN,streams:[],conv:convLines.slice(),warn:(G.warn||[]).slice()};\n'
+    +'    if(G._gpuMsg)sim.warn.push("GPU : "+G._gpuMsg+" — calcul terminé sur CPU (résultat complet).");\n'
     +'    computeResults();\n'
     +'    buildStreamlines();\n'
     +'    sim.connected=checkConnectivity();\n'

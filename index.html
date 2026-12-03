@@ -276,7 +276,7 @@ function montageLabel(m){
 }
 const FACE_LABEL={'x+':'face +x (est)','x-':'face −x (ouest)','y+':'face +y (nord)','y-':'face −y (sud)','z+':'face supérieure (dessus, souffle vers le haut)'};
 
-const APP_VERSION='2026-12-02c';
+const APP_VERSION='2026-12-02d';
 const $=s=>document.querySelector(s);
 const PRESETS={
   'Table':{L:1.6,l:0.8,H:0.75},'Bureau':{L:1.4,l:0.7,H:0.75},'Chaise':{L:0.45,l:0.45,H:0.9},
@@ -1631,18 +1631,36 @@ function velAt(p){
   const c=idx(i,j,k);
   return [G.vc[3*c],G.vc[3*c+1],G.vc[3*c+2]];
 }
+/* Vitesse par interpolation trilinéaire des centres de cellules :
+   champ lissé, les lignes de courant convergent vers les puits au lieu de boucler
+   entre cellules (advection par valeur de cellule = boucles artificielles). */
+function velAtTri(p){
+  const res=G.res;
+  const fx=clamp(p[0]/res-0.5,0,G.nx-1e-9),fy=clamp(p[1]/res-0.5,0,G.ny-1e-9),fz=clamp(p[2]/res-0.5,0,G.nz-1e-9);
+  const i=Math.min(Math.floor(fx),G.nx-2),j=Math.min(Math.floor(fy),G.ny-2),k=Math.min(Math.floor(fz),G.nz-2);
+  const tx=fx-i,ty=fy-j,tz=fz-k;
+  const i1=i+1,j1=j+1,k1=k+1;
+  const out=[0,0,0];
+  for(let a=0;a<2;a++)for(let b=0;b<2;b++)for(let c=0;c<2;c++){
+    const w=(a?tx:1-tx)*(b?ty:1-ty)*(c?tz:1-tz);
+    const cc=idx(a?i1:i,b?j1:j,c?k1:k);
+    out[0]+=w*G.vc[3*cc];out[1]+=w*G.vc[3*cc+1];out[2]+=w*G.vc[3*cc+2];
+  }
+  return out;
+}
 function buildStreamlines(){
   const r=state.room,res=G.res,bb=bboxOf(polyOf(r));
   sim.streams=[];
   const n=state.sim.nstream;
   const zLim=(x,y)=>(r.toit&&r.toit!=='plat')?zToit(x,y,r):r.H;
-  const tryStep=(cur,dx,dy,dz,bb2)=>{
-    const q=[cur[0]+dx,cur[1]+dy,cur[2]+dz];
-    if(q[0]<bb2.x0||q[1]<bb2.y0||q[2]<0||q[0]>bb2.x1||q[1]>bb2.y1||q[2]>=zLim(q[0],q[1]))return null;
-    const ci=clamp(Math.floor(q[0]/res),0,G.nx-1),cj=clamp(Math.floor(q[1]/res),0,G.ny-1),ck=clamp(Math.floor(q[2]/res),0,G.nz-1);
+  /* classe d'une cellule d'arrivée : 'ok' fluide, 'ext' reprise (puits = arrivée), 'bad' solide/hors domaine */
+  const cls=(p)=>{
+    if(p[0]<bb.x0||p[1]<bb.y0||p[2]<0||p[0]>bb.x1||p[1]>bb.y1||p[2]>=zLim(p[0],p[1]))return'bad';
+    const ci=clamp(Math.floor(p[0]/res),0,G.nx-1),cj=clamp(Math.floor(p[1]/res),0,G.ny-1),ck=clamp(Math.floor(p[2]/res),0,G.nz-1);
     const c=idx(ci,cj,ck);
-    if(G.solid[c]||G.extMask[c])return null;
-    return q;
+    if(G.extMask[c])return'ext';
+    if(G.solid[c])return'bad';
+    return'ok';
   };
   for(const s of G.supplyCells){
     const b=s.b,d=dirOf(b,r),ax=slotAxes(b);
@@ -1662,23 +1680,30 @@ function buildStreamlines(){
       }
       const pts=[cur.slice()];
       for(let step=0;step<3000;step++){
-        const v=velAt(cur);
+        const v=velAtTri(cur);
         const sp=Math.hypot(v[0],v[1],v[2]);
         if(sp<1e-4)break;
         const dt=res/(2*sp);
         const mid=[cur[0]+v[0]*dt/2,cur[1]+v[1]*dt/2,cur[2]+v[2]*dt/2];
-        const vm=velAt(mid);
+        const vm=velAtTri(mid);
         const ddx=vm[0]*dt,ddy=vm[1]*dt,ddz=vm[2]*dt;
-        /* déplacement par axes : si la cellule d'arrivée est solide ou hors domaine, on glisse le long de la paroi au lieu de mourir */
-        let nxt=tryStep(cur,ddx,ddy,ddz,bb);
-        if(!nxt){
-          nxt=tryStep(cur,ddx,ddy,0,bb)||tryStep(cur,ddx,0,ddz,bb)||tryStep(cur,0,ddy,ddz,bb)
-            ||tryStep(cur,ddx,0,0,bb)||tryStep(cur,0,ddy,0,bb)||tryStep(cur,0,0,ddz,bb);
-          if(!nxt)break;
+        const q=[cur[0]+ddx,cur[1]+ddy,cur[2]+ddz];
+        const st=cls(q);
+        if(st==='ext'){ /* arrivée à la reprise : la ligne s'y termine (le puits aspire tout l'air soufflé) */
+          cur=q;pts.push(cur.slice());break;
         }
-        cur=nxt;
+        if(st==='ok'){cur=q;}
+        else{
+          /* paroi solide ou sortie de domaine : on glisse le long de la paroi par axes
+             (jamais dans une cellule solide ni dans une cellule de reprise) */
+          const mv=(dx,dy,dz)=>{const p=[cur[0]+dx,cur[1]+dy,cur[2]+dz];return cls(p)==='ok'?p:null;};
+          const nxt=mv(ddx,ddy,ddz)||mv(ddx,ddy,0)||mv(ddx,0,ddz)||mv(0,ddy,ddz)
+            ||mv(ddx,0,0)||mv(0,ddy,0)||mv(0,0,ddz);
+          if(!nxt)break;
+          cur=nxt;
+        }
         pts.push(cur.slice());
-        if(pts.length>800)break;
+        if(pts.length>2400)break;
       }
       if(pts.length>=2)sim.streams.push(pts);
     }
@@ -1975,7 +2000,7 @@ function buildWorkerCode(){
     addWakes,
     addJets,divOfFaces,project,cellVel,distParoi,computeNuT,
     solveTransport,transportStep,addBuoyancy,checkConnectivity,
-    computeResults,velAt,buildStreamlines
+    computeResults,velAt,velAtTri,buildStreamlines
   ];
   const src=fns.map(f=>f.toString()).join('\n');
   return '"use strict";\n'
@@ -2814,7 +2839,7 @@ function drawParticles(ctx,P){
     for(let pi=0;pi<_parts[si].length;pi++){
       let arc=_parts[si][pi];
       const p0=pointAtArc(pts,cum,arc);
-      const v=velAt(p0),sp=Math.hypot(v[0],v[1],v[2]);
+      const v=velAtTri(p0),sp=Math.hypot(v[0],v[1],v[2]);
       arc=(arc+sp*dt*2.6+0.004)%L;
       _parts[si][pi]=arc;
       const p=pointAtArc(pts,cum,arc);

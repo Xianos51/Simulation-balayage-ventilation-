@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="application-version" content="2026-12-23g">
+<meta name="application-version" content="2026-12-23h">
 <meta name="application-release-date" content="2026-12-23">
 <meta http-equiv="Cache-Control" content="no-cache">
 <title>Simulateur de balayage de ventilation — champ permanent</title>
@@ -116,7 +116,7 @@ body:not(.expert) .stat{min-width:0}
 <header>
   <div class="brand">
     <h1>Balayage ventilation</h1>
-    <span id="appVersion" title="Version et date de publication de l’application">Version 2026-12-23g — 23/12/2026</span>
+    <span id="appVersion" title="Version et date de publication de l’application">Version 2026-12-23h — 23/12/2026</span>
     <button type="button" id="gpuBadge" onclick="showGpuDiagnostic()" title="Cliquer pour afficher le diagnostic moteur."></button>
   </div>
   <p>Dimensionnement CVC — calcul local, fichier autonome.</p>
@@ -361,7 +361,7 @@ function montageLabel(m){
 }
 const FACE_LABEL={'x+':'face +x (est)','x-':'face −x (ouest)','y+':'face +y (nord)','y-':'face −y (sud)','z+':'face supérieure (dessus, souffle vers le haut)'};
 
-const APP_VERSION='2026-12-23g';
+const APP_VERSION='2026-12-23h';
 const APP_RELEASE_DATE='2026-12-23';
 const $=s=>document.querySelector(s);
 function appVersionLabel(){return 'Version '+APP_VERSION+' — '+APP_RELEASE_DATE.split('-').reverse().join('/');}
@@ -446,7 +446,7 @@ function deserializeRun(o){
   res.oz.pctOk=num(res.oz.pctOk,'La métrique zone occupée pctOk',true);
   const strings=(v,label)=>{const a=v==null?[]:v;if(!Array.isArray(a)||a.some(x=>typeof x!=='string'))throw new Error(label+' invalides.');return a.slice();};
   const streams=(s.streams||[]).map(line=>{if(!Array.isArray(line))throw new Error('Ligne de courant invalide.');return line.map(p=>{if(!Array.isArray(p)||p.length<3||!p.slice(0,3).every(finiteNumber))throw new Error('Point de ligne de courant invalide.');return p.slice(0,3);});});
-  const gpu=s.gpu&&typeof s.gpu==='object'?{active:!!s.gpu.active,stage:typeof s.gpu.stage==='string'?s.gpu.stage.slice(0,100):'',message:typeof s.gpu.message==='string'?s.gpu.message.slice(0,500):''}:null;
+  const gpu=s.gpu&&typeof s.gpu==='object'?{active:!!s.gpu.active,hybrid:!!s.gpu.hybrid,stage:typeof s.gpu.stage==='string'?s.gpu.stage.slice(0,100):'',message:typeof s.gpu.message==='string'?s.gpu.message.slice(0,500):''}:null;
   return {G:{nx:g.nx,ny:g.ny,nz:g.nz,res:g.res,N:g.N,tauN:g.tauN,ACH:g.ACH,volRoom:g.volRoom,Qtot:g.Qtot,Qinf:num(g.Qinf,'Le débit infiltration',true),
     solid:arr(g.solid,Uint8Array,N,'Le masque solide'),wall:g.wall?arr(g.wall,Uint8Array,N,'Le masque paroi'):null,S:arr(g.S,Float64Array,N,'Les sources'),vc:arr(g.vc,Float64Array,N*3,'Les vitesses'),dirMask:arr(g.dirMask,Uint8Array,N,'Le masque soufflage'),extMask:arr(g.extMask,Uint8Array,N,'Le masque reprise')},
     sim:{age:arr(s.age,Float64Array,N,'Les âges'),temp:arr(s.temp,Float64Array,N,'Les températures'),res:res,streams:streams,conv:strings(s.conv,'Les traces de convergence'),warn:strings(s.warn,'Les avertissements'),connected:typeof s.connected==='boolean'?s.connected:undefined,converged:s.converged==null?null:!!s.converged,stale:!!s.stale,gpu:gpu}};
@@ -1425,10 +1425,18 @@ function recordConvergence(it,res,converged,reason){
   }
   return G.lastConv;
 }
+function gpuCheckpoint(){return[G.convergenceIssues||0,(G.warn||[]).length];}
+function gpuRollback(cp){G.convergenceIssues=cp[0];if(G.warn)G.warn.length=cp[1];}
 function solvePoissonField(rhs,useFaces,maxIt,tol,p0){
   if(G._gpu){
-    try{return G._gpu.poisson(rhs,useFaces,maxIt,tol,p0);}
-    catch(e){G._gpuMsg=(G._gpuMsg?G._gpuMsg+' ; ':'')+String(e.message||e);G._gpuStage=convStage;G._gpu=null;return solvePoissonField(rhs,useFaces,maxIt,tol,p0);}
+    const gpu=G._gpu,cp=gpuCheckpoint();
+    try{
+      const p=gpu.poisson(rhs,useFaces,Math.min(maxIt,2000),Math.max(tol,2e-5),p0);
+      for(let c=0;c<G.N;c++)if(!Number.isFinite(p[c]))throw new Error('champ GPU non fini');
+      G._gpuHybrid=true;gpuRollback(cp);G._gpu=null;
+      const refined=solvePoissonField(rhs,useFaces,maxIt,tol,p);
+      G._gpu=gpu;return refined;
+    }catch(e){gpuRollback(cp);G._gpuMsg=(G._gpuMsg?G._gpuMsg+' ; ':'')+String(e.message||e);G._gpuStage=convStage;G._gpu=null;return solvePoissonField(rhs,useFaces,maxIt,tol,p0);}
   }
   G.lastConv=null;
   const p=p0?Float64Array.from(p0):new Float64Array(G.N);
@@ -1747,8 +1755,14 @@ function computeNuT(){
        Fix Dirichlet : face adjacente à une cellule Dirichlet -> a_up=dirVal et D_face=0 --- */
 function solveTransport(mode,maxIt,tol,p0){
   if(G._gpu){
-    try{return G._gpu.transport(mode,maxIt,tol,p0);}
-    catch(e){G._gpuMsg=(G._gpuMsg?G._gpuMsg+' ; ':'')+String(e.message||e);G._gpuStage=convStage;G._gpu=null;return solveTransport(mode,maxIt,tol,p0);}
+    const gpu=G._gpu,cp=gpuCheckpoint();
+    try{
+      const a=gpu.transport(mode,Math.min(maxIt,4000),tol,p0);
+      for(let c=0;c<G.N;c++)if(!Number.isFinite(a[c]))throw new Error('champ GPU non fini');
+      G._gpuHybrid=true;gpuRollback(cp);G._gpu=null;
+      const refined=solveTransport(mode,maxIt,tol,a);
+      G._gpu=gpu;return refined;
+    }catch(e){gpuRollback(cp);G._gpuMsg=(G._gpuMsg?G._gpuMsg+' ; ':'')+String(e.message||e);G._gpuStage=convStage;G._gpu=null;return solveTransport(mode,maxIt,tol,p0);}
   }
   G.lastConv=null;
   const {nx,ny,nz}=G,res=G.res;
@@ -2351,7 +2365,7 @@ function buildWorkerCode(){
     windowQEff,validationErrors,effAire,v0Of,v0Eff,sCoreOf,dirVec,posOf,slotAxes,dirOf,
     idx,fxi,fyi,fzi,
     buildGrid,buildWindowData,spreadCells,nearestFluid,computeSources,buildHeatSources,
-    recordConvergence,gsPoisson,lapRes,rbLists,poissonData,solvePoissonField,vFromPhi,gpuSetup,
+    gpuCheckpoint,gpuRollback,recordConvergence,gsPoisson,lapRes,rbLists,poissonData,solvePoissonField,vFromPhi,gpuSetup,
     addWakes,
     addJets,divOfFaces,project,cellVel,distParoi,computeNuT,
     solveTransport,transportStep,addBuoyancy,checkConnectivity,
@@ -2411,7 +2425,8 @@ function buildWorkerCode(){
     +'    }\n'
     +'    for(let c=0;c<G.N;c++)if(!G.solid[c]&&(!Number.isFinite(ageN[c])||!Number.isFinite(tempN[c])||!Number.isFinite(G.vc[3*c])||!Number.isFinite(G.vc[3*c+1])||!Number.isFinite(G.vc[3*c+2])))throw new Error("Champ non fini à la cellule "+c+" : calcul interrompu.");\n'
     +'    if(G._gpuMsg&&G._gpuStage!=="initialisation")convLines.push("Moteur CPU actif — accélération GPU indisponible : "+G._gpuMsg+". Le calcul de référence continue sur CPU.");\n'
-    +'    sim={age:ageN,temp:tempN,streams:[],conv:convLines.slice(),warn:(G.warn||[]).slice(),converged:false,stale:false,preview:fast,gpu:{active:!!G._gpu,stage:G._gpuStage||"",message:G._gpuMsg||""}};\n'
+    +'    if(G._gpuHybrid)convLines.push("Finition CPU de référence après accélération GPU.");\n'
+    +'    sim={age:ageN,temp:tempN,streams:[],conv:convLines.slice(),warn:(G.warn||[]).slice(),converged:false,stale:false,preview:fast,gpu:{active:!!G._gpu,hybrid:!!G._gpuHybrid,stage:G._gpuStage||"",message:G._gpuMsg||""}};\n'
     +'    computeResults();sim.converged=(G.convergenceIssues||0)===0;sim.res.converged=sim.converged;\n'
     +'    buildStreamlines();\n'
     +'    sim.connected=checkConnectivity();\n'
@@ -2443,6 +2458,9 @@ function updateGpuBadge(conv,warn,gpu){
     el.textContent='● CPU actif';
     el.style.color='#9fb0c3';
     setGpuDiagnostic(el,'Calcul CPU complet — le GPU est seulement une accélération optionnelle.'+(reason?'\n'+reason:''));
+  }else if(gpu&&gpu.hybrid){
+    el.textContent='● GPU + CPU';el.style.color='#38bdf8';
+    setGpuDiagnostic(el,'Accélération GPU suivie d’une finition CPU de référence pour garantir la convergence.');
   }else if(/Acc\u00e9l\u00e9ration GPU/.test(t)){
     el.textContent='● GPU WebGL2 actif';el.style.color='#34d399';
     setGpuDiagnostic(el,'Les solveurs itératifs utilisent l’accélération GPU WebGL2.');

@@ -504,7 +504,40 @@ dans un vrai navigateur, le bac à sable ne fournissant ni navigateur ni context
 
 ---
 
-## 13. Évolutions proposées
+## 13. Finition CPU obligatoire après accélération GPU (2026-12-23 — version `2026-12-23h`)
+
+### Problème reproduit
+
+La configuration de base affichait « Non convergé » après 40 000 itérations avec des résidus de
+potentiel et de projection. Une reproduction avec arrondis float32 à chaque mise à jour a confirmé
+que la précision des textures GPU crée un plancher de résidu incompatible avec la tolérance double
+précision du CPU. Le GPU ne doit donc plus retourner seul un résultat présenté comme final.
+
+### Corrections livrées
+
+- **Budget GPU limité** : 2 000 itérations pour Poisson et 4 000 pour le transport, au lieu de
+  laisser le GPU tourner jusqu’à 40 000 itérations sans converger.
+- **Finition CPU obligatoire** : le résultat GPU sert de warm-start au solveur CPU double précision,
+  qui poursuit jusqu’à la tolérance de référence. Les deux solveurs Poisson et transport sont couverts.
+- **Avertissements intermédiaires supprimés** : les états de convergence du GPU sont restaurés avant
+  la finition, afin de ne pas conserver de faux messages lorsque le CPU converge ensuite.
+- **Badge hybride honnête** : « GPU + CPU » avec diagnostic explicite ; en cas d’erreur GPU, le repli
+  CPU conserve l’étape et le message exacts.
+
+### Validation effectuée
+
+- `node --test tests/*.test.mjs` : **42 tests réussis**, dont la finition Poisson et transport après
+  un GPU simulé non convergé.
+- Cas de base complet avec GPU simulé non convergé : **convergence et connectivité atteintes**,
+  τN = **1 248 s**, ACH = **2,884615 vol/h**, âge moyen = **551,128 s**, ERE = **226,44 %**,
+  résidu de divergence = **2,37e-9**, durée sandbox = **23,11 s**, aucun avertissement.
+- La validation du gain de vitesse sur le pilote GPU physique reste à mesurer dans le navigateur de
+  l’utilisateur ; la correction garantie est la convergence du résultat final, pas une promesse d’accélération
+  sur tout matériel.
+
+---
+
+## 14. Évolutions proposées
 
 ### Priorité fonctionnelle
 

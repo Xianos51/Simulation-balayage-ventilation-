@@ -1,7 +1,7 @@
 # ROADMAP — Simulateur de balayage de ventilation
 
 Projet : `Xianos51/Simulation-balayage-ventilation-` (GitHub, public)
-Dernière mise à jour : 2026-11-27
+Dernière mise à jour : 2026-12-23
 
 ---
 
@@ -337,3 +337,113 @@ les métriques de référence restent celles de la phase 2 (voir validation ci-d
 - Normes cibles pour les métriques : NF EN 16798-1 (âge de l'air, ERE), ASHRAE 62.1, RE2020.
 - Infiltration des fenêtres : actuellement débit imposé (m³/h) réparti uniformément ; piste = perméabilité
   (m³/h.m² sous 4 Pa, ex. NF EN 12207) convertie en débit selon un ΔP supposé, ou couplage pression (phase 3).
+
+---
+
+## 9. Revue complète et fiabilisation (2026-12-23)
+
+### Corrections livrées
+
+- **Sécurité et persistance** : échappement des guillemets dans les attributs HTML,
+  validation structurelle des imports, contrôle des tableaux typés et des métriques,
+  import atomique, limite de 50 Mo, identifiants uniques entre pièces, stockage corrompu
+  traité comme vide et échec de sauvegarde désormais signalé.
+- **Validation métier** : contrôles des dimensions, positions, débits et paramètres dans
+  l'interface et le worker ; débit entrant = soufflage + infiltration ; ventilation par
+  infiltration seule acceptée ; grille limitée à 5 millions de cellules ; plans en
+  coordonnées négatives refusés au lieu de produire un domaine tronqué.
+- **Numérique** : âge aux reprises pondéré par le débit propre de chaque reprise ;
+  infiltrations incluses dans la connectivité ; distance aux parois externes et aux
+  obstacles corrigée ; double calcul du volume sous toiture supprimé et mobilier traité
+  comme en pièce plate ; température extérieure corrigée dans le transport GPU ; facteur
+  de progression calculé après la grille ; champs non finis interceptés.
+- **Toitures** : hauteur `roofMax()` commune à la grille, aux bouches, jets, tranches et
+  rapports ; `Hr` ignoré en plafond plat ; maille verticale en `ceil` et cellules au-dessus
+  du toit solides ; positionnement et collision des jets sur toute la hauteur sous pente.
+- **Convergence** : maximum d'itérations, stagnation et résidu non fini marquent
+  explicitement le run NON CONVERGÉ sur CPU et GPU. Les exports PNG/CSV de runs non
+  convergés ou déconnectés sont bloqués ; le rapport de diagnostic reste possible avec
+  avertissement visible.
+- **Application** : ETA corrigée, badge de repli GPU fiable, annulation effective des
+  workers, jetons contre les résultats tardifs, résultat rattaché à sa pièce d'origine,
+  révisions contre les résultats périmés, aperçus non exportables, suppression de meuble
+  avec détachment/réindexation des ouvertures, deltas de comparaison non trompeurs,
+  CSV solide à 11 colonnes avec BOM UTF-8 et canvas 3D non réalloué à chaque frame.
+
+### Validation effectuée
+
+- `node --test tests/*.test.mjs` : **36 tests réussis**, sans dépendance npm.
+- Petit cas worker CPU de 64 cellules : convergence atteinte, τN = 480 s, ACH = 7,5 vol/h,
+  résidu de divergence < 1e-10 et toutes les progressions finies.
+- Cas worker en infiltration seule : τN = 960 s pour 8 m³ et 30 m³/h, connectivité valide.
+- Cas monopente avec bouche à 3,9 m : 128 cellules, 8 niveaux, τN = 780 s, convergence et
+  connectivité validées, aucune cellule fluide au-dessus du toit.
+- Comparaison avant/après sur l'état normalisé produit par l'ancienne application, avec le
+  même `Hr = 4,2 m` transmis aux deux versions pour isoler la correction du domaine :
+
+| Mesure | Avant | Après | Commentaire |
+|---|---:|---:|---|
+| Cellules / niveaux | 6528 / 17 | 4224 / 11 | suppression des cellules au-dessus du plafond |
+| τN | 1248 s | 1248 s | inchangé |
+| ACH | 2,884615 vol/h | 2,884615 vol/h | inchangé |
+| Âge moyen | 814,572 s | 551,132 s | −32,34 % |
+| ERE | 153,21 % | 226,44 % | +47,79 % relatif |
+| Âge aux reprises | 786,219 s | 515,769 s | −34,40 % |
+| Résidu div max | 4,3760e-8 | 9,5627e-8 | dans les deux cas < 1e-7 |
+| Température zone occupée | 18,3109 °C | 18,1357 °C | −0,175 K |
+| Vitesse zone occupée | 0,087132 m/s | 0,086846 m/s | −0,33 % |
+| Durée dans le bac à sable | 38,05 s | 19,03 s | indicatif, pas un benchmark |
+
+La correction du domaine vertical change sensiblement les références historiques : les
+cas métier de référence devront être rejoués avant usage contractuel. Les corrections de
+distance de paroi et de pondération aux reprises sont également incluses dans ces mesures. Le chemin CPU est testé de bout en bout ; le WebGL2 matériel reste à valider
+dans un vrai navigateur, le bac à sable ne fournissant ni navigateur ni contexte WebGL.
+
+### Limites restantes connues
+
+- Les boucles de solveur sont synchrones : pause/reprise est traitée entre les étapes,
+  pas immédiatement au milieu d'une étape. La réinitialisation termine le worker.
+- Les polygones à coordonnées négatives sont bloqués ; leur support natif nécessitera
+  l'introduction d'une origine de grille dans tous les indexages et rendus.
+- Le modèle reste un outil de comparaison simplifié, pas une CFD réglementaire. Les
+  valeurs GPU/CPU devront être comparées sur plusieurs géométries et températures.
+
+---
+
+## 10. Évolutions proposées
+
+### Priorité fonctionnelle
+
+| Horizon | Évolution | Valeur professionnelle |
+|---|---|---|
+| Court terme | Occupants, horaires, scénarios été/hiver et présets de débits normatifs | Réduire la saisie et standardiser les études |
+| Court terme | Analyse de sensibilité et intervalles d'incertitude sur Q, νt, U et positionnement des bouches | Distinguer un choix robuste d'un optimum artificiel |
+| Moyen terme | CO₂, humidité et polluant passif avec sources et seuils | Étendre l'âge de l'air à des critères sanitaires explicites |
+| Moyen terme | Pièces couplées par portes, grilles de transfert et débits dépendant de ΔP | Passer de pièces indépendantes à un bilan aéraulique du logement |
+| Moyen terme | Accessibilité clavier, unités configurables, modèles de rapport et comparaison de variantes | Usage en réunion client et revue par un pair |
+
+### Priorité technologie
+
+1. **Solveurs coopératifs** : céder régulièrement la main dans les boucles CPU/GPU pour
+   rendre pause et arrêt immédiats ; utiliser des `ArrayBuffer` transférables pour réduire
+   les copies worker.
+2. **Noyaux plus rapides** : évaluer multigrille ou gradient conjugué pour Poisson, puis
+   WebGPU compute et WASM SIMD. Conserver WebGL2 puis CPU comme replis et exiger une
+   validation numérique de chaque backend.
+3. **Source maintenable, livrable inchangé** : modules TypeScript et tests unitaires en
+   développement, bundle esbuild réinjecté dans un seul `index.html`. Ajouter Playwright
+   pour tester CPU/GPU, `file://`, imports et exports dans de vrais navigateurs.
+4. **Données** : schéma versionné avec migrations et IndexedDB pour les gros runs ;
+   localStorage reste suffisant pour les petites configurations.
+5. **NPU Intel / Intel AI Boost** :
+   - cibler d'abord un **métamodèle ONNX** de pré-estimation ou de détection de
+     configurations à risque, pas les solveurs à stencil eux-mêmes ;
+   - privilégier **WebNN** si le navigateur, le pilote et le Core Ultra exposent le NPU,
+     avec modèle quantifié embarqué et repli CPU/GPU ;
+   - réserver **OpenVINO natif** à une version poste de travail optionnelle : son runtime
+     local ne respecte pas la contrainte zéro installation du fichier unique ;
+   - identifier le CPU exact, le système, le pilote et le navigateur, puis mesurer le
+     temps de bout en bout transferts inclus contre CPU/GPU ;
+   - entraîner et valider sur des pièces tenues à l'écart, publier l'erreur et n'accepter
+     une estimation NPU que dans son domaine de validité, avec solveur de référence pour
+     les cas incertains ou contractuels.

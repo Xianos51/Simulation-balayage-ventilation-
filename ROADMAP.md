@@ -421,7 +421,38 @@ dans un vrai navigateur, le bac à sable ne fournissant ni navigateur ni context
 
 ---
 
-## 10. Évolutions proposées
+## 10. Interface simple et clarification CPU/GPU (2026-12-23 — version `2026-12-23e`)
+
+### Corrections livrées
+
+- **Suppression des tiroirs** introduits dans la version `d` : ils augmentaient le nombre de
+  clics sans réduire réellement la complexité. Aucun élément `<details>` ne reste dans l’interface.
+- **Mode simple par défaut** : blocs **Pièce**, **Ventilation**, **Calcul** et **Résultats**,
+  six champs de pièce, débits et positions X/Y des bouches, choix de la maille, calcul, pause,
+  réinitialisation et exports. Six indicateurs essentiels sont affichés au lieu des douze cartes
+  détaillées.
+- **Mode expert unique** : le bouton d’en-tête affiche l’ancien panneau complet sur un seul écran,
+  sans tiroirs. Les deux modes appellent les mêmes fonctions de mise à jour et modifient la même
+  étude ; le choix du mode est conservé localement.
+- **CPU/GPU clarifié** : le repli sur le solveur CPU de référence n’est plus ajouté aux
+  avertissements. Le badge neutre **CPU actif** conserve la raison technique en infobulle ; les
+  anciens avertissements GPU sont filtrés, tandis que les alertes de convergence et de physique
+  restent visibles. Le message final est condensé et le détail de convergence reste en infobulle.
+
+### Validation effectuée
+
+- `node --test tests/*.test.mjs` : **38 tests réussis**, sans dépendance npm.
+- Vérification JSDOM : mode simple visible au démarrage, mode expert masqué, quatre blocs simples,
+  six champs de pièce, deux soufflages et une reprise, six indicateurs simples contre onze en expert,
+  aucun tiroir. Une dimension et un débit saisis en simple sont retrouvés dans les champs experts.
+- Cas par défaut complet exécuté sur CPU : **4 224 cellules**, convergence et connectivité atteintes,
+  τN = **1 248 s**, ACH = **2,884615 vol/h**, âge moyen = **551,132 s**, résidu de divergence =
+  **9,56e-8**, durée sandbox = **19,34 s**, aucun avertissement. La raison CPU affichée est
+  `OffscreenCanvas indisponible`, sans faire échouer le calcul.
+
+---
+
+## 11. Évolutions proposées
 
 ### Priorité fonctionnelle
 

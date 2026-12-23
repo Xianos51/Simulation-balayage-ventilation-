@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="application-version" content="2026-12-23d">
+<meta name="application-version" content="2026-12-23e">
 <meta name="application-release-date" content="2026-12-23">
 <meta http-equiv="Cache-Control" content="no-cache">
 <title>Simulateur de balayage de ventilation — champ permanent</title>
@@ -13,14 +13,13 @@
   --txt:#e8eef6; --mut:#9fb0c3; --acc:#38bdf8; --acc2:#34d399; --warn:#fbbf24; --danger:#f87171;
 }
 *{box-sizing:border-box}
-body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--txt);font-size:14px;min-height:100vh;display:flex;flex-direction:column}
-header{background:linear-gradient(90deg,#0b3b5c,#0f5e46);padding:12px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;flex:none}
-header h1{font-size:18px;margin:0;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-header p{margin:0;color:#cfe6ef;font-size:12px;flex:1;min-width:260px}
-header .headerSolve{margin-left:auto;white-space:nowrap}
-main{display:grid;grid-template-columns:400px 1fr;gap:10px;padding:10px;flex:1;min-height:0}
+body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--txt);font-size:14px}
+header{background:linear-gradient(90deg,#0b3b5c,#0f5e46);padding:12px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header h1{font-size:18px;margin:0;font-weight:600}
+header p{margin:0;color:#cfe6ef;font-size:12px}
+main{display:grid;grid-template-columns:400px 1fr;gap:10px;padding:10px;height:calc(100vh - 54px)}
 aside{background:var(--panel);border:1px solid var(--bord);border-radius:10px;overflow-y:auto;padding:12px}
-section#visu{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0}
+section#visu{display:flex;flex-direction:column;gap:8px;min-width:0}
 h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--acc);margin:14px 0 6px;border-bottom:1px solid var(--bord);padding-bottom:4px}
 h2:first-child{margin-top:0}
 label.f{display:flex;align-items:center;gap:6px;margin:4px 0;color:var(--mut);font-size:12.5px}
@@ -40,8 +39,8 @@ button.green:hover{background:#047857}
 button:disabled{opacity:.45;cursor:not-allowed}
 button.mini{padding:2px 7px;font-size:11px}
 .btnline{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-#stats{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding-bottom:4px}
-.stat{background:var(--panel);border:1px solid var(--bord);border-radius:8px;padding:6px 10px;min-width:120px;flex:0 0 auto}
+#stats{display:flex;gap:8px;flex-wrap:wrap}
+.stat{background:var(--panel);border:1px solid var(--bord);border-radius:8px;padding:6px 10px;min-width:120px}
 .stat b{display:block;font-size:15px;color:var(--acc2)}
 .stat span{font-size:10.5px;color:var(--mut)}
 #tabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
@@ -67,35 +66,93 @@ button.mini{padding:2px 7px;font-size:11px}
 input[type=range]{padding:0}
 #progressBar{height:8px;background:var(--panel2);border-radius:4px;overflow:hidden;margin-top:6px}
 #progressBar>div{height:100%;width:0;background:var(--acc);transition:width .15s}
-#appVersion{display:inline-block;padding:3px 8px;border:1px solid var(--acc);border-radius:5px;background:rgba(15,22,32,.45);white-space:nowrap}
-.panelSection{border-bottom:1px solid var(--bord);margin:8px 0;padding-bottom:6px}
-.panelSection>summary{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--acc);padding:7px 0;cursor:pointer;font-weight:600;list-style:none}
-.panelSection>summary::after,.objectCard>summary::after{content:'+';float:right;color:var(--acc);font-weight:400}
-.panelSection[open]>summary::after,.objectCard[open]>summary::after{content:'−'}
-summary::-webkit-details-marker{display:none}
-summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-.help>summary,.advancedParams>summary{color:var(--mut);font-size:11px;cursor:pointer;margin:6px 0;list-style:none}
-.help>summary::after,.advancedParams>summary::after{content:'+';float:right;color:var(--acc)}
-.help[open]>summary::after,.advancedParams[open]>summary::after{content:'−'}
-.objectCard{display:block;padding:0;overflow:hidden}
-.objectCard>summary{cursor:pointer;padding:8px;font-size:12px;font-weight:600;color:var(--txt);list-style:none}
-.objectSummary{font-size:11px;font-weight:400;color:var(--mut)}
-.objectFields{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:7px;border-top:1px solid var(--bord)}
-.basicParams{padding:2px 0}
-.advancedFields{padding:4px 0 4px 8px;border-left:2px solid var(--bord)}
-#progress{overflow-wrap:anywhere}
-.note{overflow-wrap:anywhere}
-@media (max-width:1000px){main{grid-template-columns:1fr;height:auto;flex:none}section#visu{height:80vh}header .headerSolve{margin-left:0}}
+header{padding:10px 16px;flex-wrap:nowrap}
+.brand{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+header p{flex:1;min-width:0}
+.headerActions{display:flex;align-items:center;gap:8px;margin-left:auto}
+.headerActions button{white-space:nowrap}
+#appVersion{display:inline-block;padding:3px 8px;border:1px solid var(--acc);border-radius:5px;background:rgba(15,22,32,.45);color:#fff;font-size:11px;font-weight:700;white-space:nowrap}
+#gpuBadge{display:inline-block;padding:3px 8px;border-radius:5px;background:rgba(15,22,32,.35);font-size:11px;font-weight:600;white-space:nowrap}
+main{grid-template-columns:360px 1fr;height:calc(100vh - 62px);min-height:0}
+aside[hidden]{display:none}
+#simplePanel{padding:14px}
+.simpleBlock{margin:0 0 14px;padding-bottom:12px;border-bottom:1px solid var(--bord)}
+.simpleBlock h2{margin-top:0}
+.simpleGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.simpleGrid label,.simpleEquipmentGrid label{display:flex;flex-direction:column;gap:4px;color:var(--mut);font-size:11px;min-width:0}
+.simpleGrid input,.simpleEquipmentGrid input{min-width:0}
+.simpleEquipment{background:var(--panel2);border:1px solid var(--bord);border-radius:8px;padding:8px;margin:7px 0}
+.simpleEquipmentTitle{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;margin-bottom:7px}
+.simpleEquipmentTitle>span{display:flex;gap:4px;flex:none}
+.simpleEquipmentGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.simpleEquipmentGrid label:only-child{grid-column:1/-1}
+.simpleEquipmentGrid .note{grid-column:1/-1;margin:0}
+.simpleAdd{width:100%;margin-top:6px}
+.simpleCalculate{width:100%;padding:10px;font-size:14px;margin-top:8px}
+.simpleActions{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.simpleHint{font-size:11px;line-height:1.5;color:var(--mut)}
+.simpleHint button{padding:2px 6px;font-size:11px}
+#progress{margin:0;max-height:48px;overflow:auto;overflow-wrap:anywhere;padding:6px 8px;background:var(--panel);border:1px solid var(--bord);border-radius:7px;flex:none}
+#progressBar{margin-top:0;flex:none}
+#stats{flex:none}
+body:not(.expert) #stats{display:grid;grid-template-columns:repeat(6,minmax(105px,1fr));overflow:visible}
+body:not(.expert) .stat{min-width:0}
+.displayParams{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;padding:7px 9px;background:var(--panel);border:1px solid var(--bord);border-radius:8px;flex:none}
+.displayParams label.f{margin:0;min-width:180px;flex:1}
+.displayParams label.f span{width:auto}
+#affparams input[type=range]{width:100%!important}
+#vues{min-height:240px}
+@media (max-width:1100px){main{grid-template-columns:330px 1fr}body:not(.expert) #stats{grid-template-columns:repeat(3,minmax(105px,1fr))}}
+@media (max-width:800px){header{flex-wrap:wrap}header p{order:3;flex-basis:100%}.headerActions{margin-left:0}main{grid-template-columns:1fr;height:auto}aside{overflow:visible}section#visu{height:78vh}body:not(.expert) #stats{grid-template-columns:repeat(2,minmax(105px,1fr))}}
 </style>
 </head>
 <body>
 <header>
-  <h1>Balayage ventilation <span id="appVersion" style="font-size:12px;color:#fff;font-weight:700;vertical-align:middle" title="Version et date de publication de l’application">Version 2026-12-23d — 23/12/2026</span><span id="gpuBadge" style="font-size:11px;font-weight:600;vertical-align:middle"></span></h1>
-  <p>Dimensionnement et comparaison CVC — calcul local, fichier autonome.</p>
-  <button class="primary headerSolve" onclick="resoudre()" aria-label="Calculer la pièce active">▶ Calculer</button>
+  <div class="brand">
+    <h1>Balayage ventilation</h1>
+    <span id="appVersion" title="Version et date de publication de l’application">Version 2026-12-23e — 23/12/2026</span>
+    <span id="gpuBadge" title="Le GPU est une accélération optionnelle ; le calcul CPU produit le résultat complet."></span>
+  </div>
+  <p>Dimensionnement CVC — calcul local, fichier autonome.</p>
+  <div class="headerActions">
+    <button id="btnExpert" onclick="toggleExpertMode()" aria-pressed="false">Mode expert</button>
+  </div>
 </header>
 <main>
-  <aside id="panneau">
+  <aside id="simplePanel" aria-label="Configuration simplifiée">
+    <section class="simpleBlock">
+      <h2>1. Pièce</h2>
+      <div id="simplePiece" class="simpleGrid"></div>
+      <p id="simpleContentSummary" class="note"></p>
+    </section>
+    <section class="simpleBlock">
+      <h2>2. Ventilation</h2>
+      <div id="simpleSupplies"></div>
+      <button class="mini simpleAdd" onclick="addSupply()">+ Ajouter un soufflage</button>
+      <div id="simpleExtracts"></div>
+      <button class="mini simpleAdd" onclick="addExtract()">+ Ajouter une reprise</button>
+    </section>
+    <section class="simpleBlock">
+      <h2>3. Calcul</h2>
+      <div id="simpleSim"></div>
+      <p class="note">CPU actif = calcul normal. Le GPU est seulement une accélération optionnelle.</p>
+      <button class="primary simpleCalculate" data-solve onclick="resoudre()">▶ Calculer le balayage</button>
+      <div class="simpleActions">
+        <button data-pause onclick="pauseReprendre()" disabled>Pause</button>
+        <button onclick="reinit()">Réinitialiser</button>
+      </div>
+    </section>
+    <section class="simpleBlock">
+      <h2>Résultats</h2>
+      <div class="simpleActions">
+        <button class="green" data-export="report" onclick="genererRapport()" disabled>Rapport / PDF</button>
+        <button data-export="png" onclick="telechargerHeatmap()" disabled>Image PNG</button>
+        <button data-export="csv" onclick="exporterCSV()" disabled>Champs CSV</button>
+      </div>
+    </section>
+    <p class="simpleHint">Fenêtres, mobilier, multi-pièces, scénarios et réglages détaillés : <button onclick="setExpertMode(true)">ouvrir le mode expert</button>.</p>
+  </aside>
+  <aside id="panneau" aria-label="Configuration experte" hidden>
     <h2>0. Étude — multi-pièces</h2>
     <div class="pbar" id="piecesBar"></div>
     <p class="note">Une étude = plusieurs pièces indépendantes (chacune avec son plan, ses bouches, son résultat). « Résoudre toutes les pièces » enchaîne les calculs ; le rapport récapitule toutes les pièces résolues.</p>
@@ -117,18 +174,14 @@ summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
     <div class="btnline"><button class="mini" onclick="addMeuble()">+ Ajouter un élément</button></div>
     <h2>6. Résolution du champ (régime permanent)</h2>
     <div id="simparams"></div>
-    <div id="progressBar"><div></div></div>
     <div class="btnline">
-      <button class="primary" id="btnLancer" onclick="resoudre()">Résoudre le champ permanent</button>
-      <button class="green" id="btnTout" onclick="resoudreTout()">Résoudre toutes les pièces</button>
-      <button id="btnPause" onclick="pauseReprendre()" disabled>Pause</button>
+      <button class="primary" id="btnLancer" data-solve onclick="resoudre()">Résoudre le champ permanent</button>
+      <button class="green" id="btnTout" data-solve onclick="resoudreTout()">Résoudre toutes les pièces</button>
+      <button id="btnPause" data-pause onclick="pauseReprendre()" disabled>Pause</button>
       <button onclick="reinit()">Réinitialiser</button>
     </div>
     <div class="btnline"><label style="font-size:11.5px;color:var(--mut);display:flex;gap:6px;align-items:center"><input type="checkbox" id="chkApercu" style="width:auto" checked> ⚡ Aperçu instantané : pendant le déplacement d'une bouche / reprise / meuble à la souris, une prévision rapide (< 1 s) se met à jour en direct ; la résolution complète se lance au relâchement.</label></div>
-    <p class="note" id="progress">Le champ de vitesse, l'âge de l'air et la température sont résolus directement en régime permanent sur une grille 3D (pas de simulation transitoire tronquée).</p>
-    <h2>7. Affichage</h2>
-    <div id="affparams"></div>
-    <h2>8. Étude (fichier)</h2>
+    <h2>7. Étude (fichier)</h2>
     <div class="btnline">
       <button onclick="exporterJSON()">Exporter l'étude (JSON, avec les calculs)</button>
       <button onclick="document.getElementById('fileImport').click()">Importer une étude…</button>
@@ -137,21 +190,21 @@ summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
       <button onclick="resetConfig()">Config par défaut</button>
     </div>
     <p class="note">L'export JSON contient <b>toutes les pièces</b> de l'étude <b>avec leurs calculs déjà faits</b> (champs 3D, métriques, convergence) : réimportez le fichier pour tout retrouver, y compris les heat maps et la vue 3D.</p>
-    <h2>8bis. Scénarios enregistrés</h2>
+    <h2>8. Scénarios enregistrés</h2>
     <div class="btnline">
       <input type="text" id="nomScenario" placeholder="Nom du scénario…" style="width:140px">
       <button class="mini" onclick="sauverScenario()">Enregistrer</button>
     </div>
     <div id="listeScenarios" style="margin-top:4px"></div>
-    <h2>8ter. Historique des runs</h2>
+    <h2>9. Historique des runs</h2>
     <div id="listeHistorique" style="margin-top:4px"></div>
-    <h2>8quat. Comparer deux runs</h2>
+    <h2>10. Comparer deux runs</h2>
     <div class="btnline">
       <select id="cmpA" style="width:130px" onchange="renderComparaison()"></select>
       <select id="cmpB" style="width:130px" onchange="renderComparaison()"></select>
     </div>
     <div id="tableComparaison" style="margin-top:6px"></div>
-    <h2>9. Résultats</h2>
+    <h2>11. Résultats</h2>
     <div class="btnline">
       <button class="green" id="btnRapport" onclick="genererRapport()" disabled>Rapport (imprimer / PDF / HTML)</button>
       <button id="btnPng" onclick="telechargerHeatmap()" disabled>Heat map (PNG)</button>
@@ -161,13 +214,16 @@ summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
     <p class="note">Modèle eulérien en régime permanent sur grille 3D : champ de vitesse = écoulement potentiel (sources aux soufflages, puits aux reprises, parois sans pénétration) + jets analytiques (loi en 1/x pour les jets ronds, 1/√x pour les fentes, expansion conique du profil), puis <b>projection de Helmholtz</b> qui garantit exactement ∇·v = sources/puits et v·n = 0 aux parois et obstacles (conservation de la masse). L'<b>âge de l'air</b> et la <b>température</b> sont résolus en permanent (advection upwind + diffusion turbulente ν<sub>t</sub>), avec couplage flottabilité de Boussinesq faible (l'air chaud monte, l'air froid descend). Le <b>taux de balayage local</b> = τ<sub>nominal</sub> / âge local × 100 % (τ<sub>nominal</sub> = V/Q). La vue 3D montre les lignes de courant advectées par le champ résolu. <b>Fenêtres</b> : les faces de mur concernées échangent avec la <b>température extérieure</b> (U en W/m²K) et l'infiltration éventuelle est de l'air neuf à T extérieure ; les jets sont calibrés sur <b>v0 / portée fabricant</b> si renseignées. <b>Phase 3</b> : couplage flottabilité multi-passes réglable (section 6), sillage optionnel des obstacles, apports internes du mobilier (charge en W), rayonnement de parois linéarisé (h + 5,5 W/m²K) et infiltration des menuiseries par perméabilité Q4Pa (m³/h·m² sous 4 Pa → débit = Q4Pa·S·(ΔP/4)^(2/3), ΔP supposé réglable). Outil d'aide au dimensionnement — ne remplace pas une étude CFD réglementaire (RE2020, NF EN 16798-1, ASHRAE 62.1).</p>
   </aside>
   <section id="visu">
+    <div id="progressBar"><div></div></div>
+    <p class="note" id="progress" aria-live="polite">Prêt — réglez la pièce et la ventilation, puis lancez le calcul.</p>
     <div id="stats"></div>
     <div id="tabs">
-      <button data-v="both" class="on" onclick="setView('both')">3D + Heat map</button>
+      <button data-v="both" class="on" onclick="setView('both')">3D + carte</button>
       <button data-v="3d" onclick="setView('3d')">Vue 3D</button>
-      <button data-v="2d" onclick="setView('2d')">Heat map 2D</button>
+      <button data-v="2d" onclick="setView('2d')">Carte 2D</button>
       <button id="btnDemo" onclick="toggleDemo()" title="Rotation lente de la caméra + balayage automatique de la tranche z — pour laisser tourner en salle de réunion. Un clic dans la vue 3D arrête la démo.">▶ Mode démo</button>
     </div>
+    <div id="affparams" class="displayParams"></div>
     <div id="vues">
       <div class="pane" id="pane3d"><h3>Vue 3D — lignes de courant (glisser = tourner, molette = zoom)</h3><canvas id="view3d"></canvas></div>
       <div class="pane" id="pane2d"><h3 id="titre2d">Heat map — vue de dessus (glisser-déposer bouches, reprises, mobilier)</h3><canvas id="heatGL" width="960" height="700"></canvas><canvas id="heatmap" width="960" height="700"></canvas></div>
@@ -299,7 +355,7 @@ function montageLabel(m){
 }
 const FACE_LABEL={'x+':'face +x (est)','x-':'face −x (ouest)','y+':'face +y (nord)','y-':'face −y (sud)','z+':'face supérieure (dessus, souffle vers le haut)'};
 
-const APP_VERSION='2026-12-23d';
+const APP_VERSION='2026-12-23e';
 const APP_RELEASE_DATE='2026-12-23';
 const $=s=>document.querySelector(s);
 function appVersionLabel(){return 'Version '+APP_VERSION+' — '+APP_RELEASE_DATE.split('-').reverse().join('/');}
@@ -711,141 +767,84 @@ function dirOf(b,r){
 }
 
 /* ================= Rendu du panneau ================= */
-function compactHelp(root){
-  const el=typeof root==='string'?$(root):root;
-  if(!el)return;
-  for(const note of Array.from(el.querySelectorAll('p.note'))){
-    if(note.id==='progress'||note.closest('details.help'))continue;
-    const details=document.createElement('details');
-    details.className='help';
-    const summary=document.createElement('summary');
-    summary.textContent='Aide';
-    note.replaceWith(details);
-    details.appendChild(summary);
-    details.appendChild(note);
-  }
+function isExpertMode(){
+  return !!(document.body&&document.body.classList&&document.body.classList.contains('expert'));
+}
+function applyModeVisibility(expert){
+  document.body.classList.toggle('expert',expert);
+  $('#panneau').hidden=!expert;
+  $('#simplePanel').hidden=expert;
+  $('#btnExpert').textContent=expert?'← Mode simple':'Mode expert';
+  $('#btnExpert').setAttribute('aria-pressed',String(expert));
 }
 function initInterface(){
-  const panel=$('#panneau');
-  if(!panel||panel.dataset.interfaceReady==='1')return;
-  const titles=['Étude multi-pièces','Pièce et températures','Fenêtres','Soufflage','Reprises','Mobilier et obstacles','Calcul','Affichage','Import / export','Scénarios','Historique','Comparaison','Exports','Aide et méthodologie'];
-  const openSections=new Set([1,3,4,6]);
-  const headings=Array.from(panel.children).filter(el=>el.tagName==='H2');
-  headings.forEach((h2,i)=>{
-    const section=document.createElement('details');
-    section.className='panelSection';
-    section.open=openSections.has(i);
-    const summary=document.createElement('summary');
-    summary.textContent=titles[i]||h2.textContent;
-    let node=h2.nextSibling;
-    h2.replaceWith(section);
-    section.appendChild(summary);
-    while(node&&node.tagName!=='H2'){const next=node.nextSibling;section.appendChild(node);node=next;}
-  });
-  compactHelp(panel);
-  panel.dataset.interfaceReady='1';
+  let expert=false;
+  try{expert=localStorage.getItem('balayage-ui-expert')==='1';}catch(e){}
+  applyModeVisibility(expert);
 }
-function rememberOpenCards(root){
-  const el=typeof root==='string'?$(root):root;
-  if(!el)return;
-  el._openCards=new Set(Array.from(el.children).filter(el=>el.tagName==='DETAILS'&&el.classList.contains('objectCard')&&el.open).map(el=>el.dataset.cardId));
+function setExpertMode(expert){
+  applyModeVisibility(expert);
+  try{localStorage.setItem('balayage-ui-expert',expert?'1':'0');}catch(e){}
+  if(expert)renderAll();
+  else{renderSimpleAll();updateStats();}
+  refreshViews();
 }
-function montageShort(m){
+function toggleExpertMode(){setExpertMode(!isExpertMode());}
+function updateSolveControls(){
+  document.querySelectorAll('[data-solve]').forEach(b=>b.disabled=solving);
+  document.querySelectorAll('[data-pause]').forEach(b=>{b.disabled=!solving;b.textContent=paused?'Reprendre':'Pause';});
+}
+function simpleMontage(m){
   if(!m||m==='plafond')return'Plafond';
-  if(m==='cloison')return'Cloison';
+  if(m==='cloison')return'Cloison / meuble';
   if(m.indexOf('edge')===0)return'Bord '+(parseInt(m.slice(4),10)+1);
   return m;
 }
-function objectSummary(kind,o,i){
-  if(!o)return'';
-  if(kind==='window'){
-    const q=windowQEff(o,state.sim);
-    return'Fenêtre '+(i+1)+' · Bord '+((o.edge|0)+1)+' · '+fmt(o.larg,2)+' × '+fmt(o.haut,2)+' m'+(q>0?' · '+fmt(q,1)+' m³/h':'');
-  }
-  if(kind==='supply'||kind==='extract'){
-    const label=kind==='supply'?'Soufflage ':'Reprise ';
-    const q=kind==='extract'&&!o.q?'Q auto':fmt(o.q||0,0)+' m³/h';
-    return label+(i+1)+' · '+(TYPE_LABEL[o.type]||o.type||'Grille')+' · '+montageShort(o.montage)+' · '+q;
-  }
-  const nom=o.nom||'Élément '+(i+1);
-  return nom+' · '+fmt(o.L,2)+' × '+fmt(o.l,2)+' × '+fmt(o.H,2)+' m';
+function renderSimplePiece(){
+  const el=$('#simplePiece');if(!el)return;
+  const r=state.room;
+  el.innerHTML=`
+    <label>Longueur L (m)<input type="number" step="0.1" min="0.5" value="${r.L}" oninput="updRoom('L',this.value)"></label>
+    <label>Profondeur l (m)<input type="number" step="0.1" min="0.5" value="${r.l}" oninput="updRoom('l',this.value)"></label>
+    <label>Hauteur H (m)<input type="number" step="0.1" min="0.5" value="${r.H}" oninput="updRoom('H',this.value)"></label>
+    <label>Température ambiante (°C)<input type="number" step="0.5" value="${r.Tamb}" oninput="updRoom('Tamb',this.value)"></label>
+    <label>Température de soufflage (°C)<input type="number" step="0.5" value="${r.Tsouf}" oninput="updRoom('Tsouf',this.value)"></label>
+    <label>Température extérieure (°C)<input type="number" step="0.5" value="${r.Text==null?r.Tamb:r.Text}" oninput="updRoom('Text',this.value)"></label>`;
+  const summary=$('#simpleContentSummary');
+  if(summary)summary.textContent=(state.windows||[]).length+' fenêtre(s) et '+state.mobilier.length+' élément(s) pris en compte — modification en mode expert.';
 }
-function updateObjectSummary(card,kind,o,i){
-  if(!o)return;
-  const summary=card.querySelector('summary');
-  if(!summary)return;
-  const text=objectSummary(kind,o,i);
-  const tag=Array.from(summary.children).find(el=>el.classList.contains('tag'));
-  const detail=summary.querySelector('.objectSummary');
-  if(tag&&detail){
-    const prefix=kind==='window'?'Fenêtre '+(i+1):kind==='supply'?'Soufflage '+(i+1):kind==='extract'?'Reprise '+(i+1):(o.nom||'Élément '+(i+1));
-    tag.textContent=prefix;
-    detail.textContent=text.slice(prefix.length);
-  }else summary.textContent=text;
+function renderSimpleSupplies(){
+  const el=$('#simpleSupplies');if(!el)return;
+  el.innerHTML='<p class="note">Soufflages</p>'+state.supplies.map((b,i)=>{
+    const ceiling=(b.montage||'plafond')==='plafond';
+    const title='Soufflage '+(i+1)+' · '+(TYPE_LABEL[b.type]||b.type||'Ronde')+' '+fmt(b.dim,2)+' m · '+simpleMontage(b.montage);
+    return `<div class="simpleEquipment"><div class="simpleEquipmentTitle"><b>${esc(title)}</b><span><button class="mini" onclick="copierSupply(${i})" title="Dupliquer">⧉</button><button class="mini" onclick="delSupply(${i})" title="Supprimer">✕</button></span></div><div class="simpleEquipmentGrid">
+      <label>Débit (m³/h)<input type="number" step="5" min="1" value="${b.q}" oninput="updSupply(${i},'q',this.value)"></label>
+      ${ceiling?`<label>X (m)<input type="number" step="0.1" value="${b.x}" oninput="updSupply(${i},'x',this.value)"></label><label>Y (m)<input type="number" step="0.1" value="${b.y}" oninput="updSupply(${i},'y',this.value)"></label>`:'<p class="note">Montage détaillé en mode expert.</p>'}
+    </div></div>`;
+  }).join('');
 }
-function compactObjectCards(root,kind,items){
-  const el=typeof root==='string'?$(root):root;
-  if(!el)return;
-  const open=el._openCards||new Set();
-  const rows=Array.from(el.children).filter(child=>child.classList.contains('row'));
-  rows.forEach((row,i)=>{
-    const o=items[i];
-    if(!o)return;
-    const card=document.createElement('details');
-    card.className='row objectCard';
-    card.dataset.cardId=String(o.id==null?i:o.id);
-    card.dataset.cardKind=kind;
-    card.open=open.has(card.dataset.cardId);
-    const summary=document.createElement('summary');
-    const fields=document.createElement('div');
-    fields.className='objectFields';
-    while(row.firstChild)fields.appendChild(row.firstChild);
-    const tag=Array.from(fields.children).find(child=>child.classList.contains('tag'));
-    if(tag){
-      summary.appendChild(tag);
-      const detail=document.createElement('span');
-      detail.className='objectSummary';
-      summary.appendChild(detail);
-    }
-    card.appendChild(summary);
-    card.appendChild(fields);
-    row.replaceWith(card);
-    updateObjectSummary(card,kind,o,i);
-  });
-  if(!el._objectCardHandler){
-    el._objectCardHandler=event=>{
-      const card=event.target.closest?event.target.closest('details.objectCard'):null;
-      if(!card||card.parentElement!==el)return;
-      const kind=card.dataset.cardKind;
-      const items=kind==='window'?state.windows:kind==='supply'?state.supplies:kind==='extract'?state.extracts:state.mobilier;
-      const cards=Array.from(el.children).filter(child=>child.classList.contains('objectCard'));
-      const index=cards.indexOf(card);
-      updateObjectSummary(card,kind,items[index],index);
-    };
-    el.addEventListener('input',el._objectCardHandler);
-    el.addEventListener('change',el._objectCardHandler);
-  }
+function renderSimpleExtracts(){
+  const el=$('#simpleExtracts');if(!el)return;
+  el.innerHTML='<p class="note">Reprises d’air</p>'+state.extracts.map((e,i)=>{
+    const ceiling=(e.montage||'plafond')==='plafond';
+    const title='Reprise '+(i+1)+' · '+(TYPE_LABEL[e.type]||e.type||'Grille')+' '+fmt(e.dim,2)+' m · '+simpleMontage(e.montage);
+    return `<div class="simpleEquipment"><div class="simpleEquipmentTitle"><b>${esc(title)}</b><span><button class="mini" onclick="copierExtract(${i})" title="Dupliquer">⧉</button><button class="mini" onclick="delExtract(${i})" title="Supprimer">✕</button></span></div><div class="simpleEquipmentGrid">
+      <label>Débit (m³/h, vide = auto)<input type="number" step="5" min="0" placeholder="auto" value="${e.q||''}" oninput="updExtract(${i},'q',this.value)"></label>
+      ${ceiling?`<label>X (m)<input type="number" step="0.1" value="${e.x}" oninput="updExtract(${i},'x',this.value)"></label><label>Y (m)<input type="number" step="0.1" value="${e.y}" oninput="updExtract(${i},'y',this.value)"></label>`:'<p class="note">Montage détaillé en mode expert.</p>'}
+    </div></div>`;
+  }).join('');
 }
-function groupSimParams(){
-  const root=$('#simparams');
-  if(!root||root.querySelector('details.advancedParams'))return;
-  const labels=Array.from(root.children).filter(el=>el.tagName==='LABEL');
-  if(labels.length!==13)return;
-  const basicIndexes=new Set([0,3,4]);
-  const basic=document.createElement('div');
-  basic.className='basicParams';
-  const advanced=document.createElement('details');
-  advanced.className='advancedParams';
-  const summary=document.createElement('summary');
-  summary.textContent='Paramètres avancés (diffusion, solveur, parois)';
-  const fields=document.createElement('div');
-  fields.className='advancedFields';
-  labels.forEach((label,i)=>(basicIndexes.has(i)?basic:fields).appendChild(label));
-  advanced.appendChild(summary);
-  advanced.appendChild(fields);
-  root.appendChild(basic);
-  root.appendChild(advanced);
+function renderSimpleSim(){
+  const el=$('#simpleSim');if(!el)return;
+  const s=state.sim;
+  el.innerHTML=`<label class="f"><span>Précision du calcul</span><select onchange="updSim('res',this.value)">
+    <option value="0.5" ${s.res==0.5?'selected':''}>Rapide — maille 0,50 m</option>
+    <option value="0.25" ${s.res==0.25?'selected':''}>Recommandé — maille 0,25 m</option>
+    <option value="0.125" ${s.res==0.125?'selected':''}>Fin — maille 0,125 m, plus lent</option>
+  </select></label>`;
 }
+function renderSimpleAll(){renderSimplePiece();renderSimpleSupplies();renderSimpleExtracts();renderSimpleSim();updateSolveControls();}
 let editPlan=false;
 function renderPiece(){
   const r=state.room;
@@ -865,7 +864,7 @@ function renderPiece(){
      <button class="mini" onclick="resetPoly()" title="Revenir à une pièce rectangulaire L × l">Pièce rectangulaire</button>
    </div>
    <p class="note">Plan actuel : ${r.poly?'polygone à '+nSommets+' sommets (aire '+fmt(polyArea(poly),1)+' m²)':'rectangle '+r.L+' × '+r.l+' m'} — emprise ${fmt(bb.x1-bb.x0,1)} × ${fmt(bb.y1-bb.y0,1)} m. ${editPlan?'<b>Mode édition :</b> glissez un sommet (rond) pour déplacer le plan (dans tous les sens, vers l\'extérieur aussi) ; glissez un point milieu (carré) pour insérer un sommet ; <b>cliquez sur une cote (longueur affichée en m)</b> pour la modifier directement ; double-clic sur un sommet = saisir x,y ; double-clic sur une cote = idem.</b>':'Cliquez « Éditer le plan » pour rendre la pièce non rectangulaire et modifier le plan / les cotes directement sur la vue de dessus (clic sur une cote ou une étiquette F1… = saisie directe).'} Les dimensions L/l d\'une pièce rectangulaire se modifient aussi en cliquant les cotes grises « m » sous/à gauche du plan.</p>`;
-  compactHelp('#piece');
+  renderSimplePiece();
 }
 function toggleEditPlan(){editPlan=!editPlan;if(editPlan&&!state.room.poly){state.room.poly=polyOf(state.room).map(p=>p.slice());ensureCCW(state.room.poly);marquerPerime();}renderPiece();refreshViews();}
 function resetPoly(){if(!confirm('Revenir à une pièce rectangulaire L × l ?'))return;state.room.poly=null;marquerPerime();editPlan=false;renderPiece();saveLocal();refreshViews();}
@@ -915,7 +914,6 @@ function afterPolyEditLight(){marquerPerime();}
 function afterPolyEdit(){afterPolyEditLight();if(state.room.poly)ensureCCW(state.room.poly);const bb=bboxOf(polyOf(state.room));state.room.L=Math.round((bb.x1-bb.x0)*100)/100;state.room.l=Math.round((bb.y1-bb.y0)*100)/100;saveLocal();renderPiece();refreshViews();}
 /* ================= Fenêtres sur les parois ================= */
 function renderWindows(){
-  rememberOpenCards('#fenetres');
   const r=state.room;
   const poly=polyOf(r);
   $('#fenetres').innerHTML=(state.windows||[]).map((w,i)=>{
@@ -931,15 +929,13 @@ function renderWindows(){
       <label title="Perméabilité de la menuiserie (m³/h·m² sous 4 Pa, ex. NF EN 12207). Priorité au débit saisi ci-dessus ; sinon converti en débit : Q4Pa × surface × (ΔP/4)^(2/3) avec ΔP réglé en section 6.">perméa. Q4Pa<input type="number" step="0.1" min="0" value="${w.q4pa==null?0:w.q4pa}" oninput="updWindow(${i},'q4pa',this.value)"></label>
       <button class="mini" onclick="copierWindow(${i})" title="Dupliquer cette fenêtre">⧉</button><button class="mini" onclick="delWindow(${i})">✕</button></div>`;
   }).join('')+'<p class="note">Fenêtre = rectangle sur un bord du plan (pièce rectangulaire ou non) : « pos » = position le long du bord (m), allège z, largeur × hauteur. Les fenêtres échangent avec l’extérieur à la température extérieure (section 1) via U ; l’infiltration est une entrée d’air neuf à T extérieure, rééquilibrée sur les reprises (débit total extrait = soufflage + infiltration). Déplaçables à la souris sur la vue de dessus (traits ambrés « F1… »).</p>';
-  compactObjectCards('#fenetres','window',state.windows||[]);
-  compactHelp('#fenetres');
+  renderSimplePiece();
 }
 function updWindow(i,k,v){marquerPerime();const w=(state.windows||[])[i];if(!w)return;if(k==='edge'){w.edge=parseInt(v);if(isNaN(w.edge))w.edge=0;renderWindows();saveLocal();refreshViews();return;}const x=parseFloat(v);if(!isNaN(x))w[k]=x;saveLocal();refreshViews();}
 function delWindow(i){marquerPerime();state.windows.splice(i,1);renderWindows();saveLocal();refreshViews();}
 function copierWindow(i){marquerPerime();const w=JSON.parse(JSON.stringify(state.windows[i]));w.id=uid++;const e=edgeOf(polyOf(state.room),w.edge==null?0:w.edge);w.pos=clamp((w.pos||0)+0.3,0,Math.max(0,e.len-(w.larg||0)));state.windows.push(w);renderWindows();saveLocal();refreshViews();}
 function addWindow(){marquerPerime();const r=state.room;const larg=1.2;const e=edgeOf(polyOf(r),0);state.windows.push({id:uid++,edge:0,pos:clamp(e.len/2-larg/2,0,Math.max(0,e.len-larg)),z:0.9,larg:larg,haut:1.4,u:2.0,q:0});renderWindows();saveLocal();refreshViews();}
 function renderSupplies(){
-  rememberOpenCards('#soufflage');
   const r=state.room;
   $('#soufflage').innerHTML=state.supplies.map((b,i)=>{
     const dimLbl=b.type==='rond'?'Ø (m)':(b.type==='carre'||b.type==='grille')?'côté (m)':'longueur (m)';
@@ -971,10 +967,9 @@ function renderSupplies(){
       <div style="width:100%;font-size:10.5px;color:var(--mut)">v0 = ${fmt(v0e,2)} m/s${b.v0?' (fabricant)':' (auto depuis Q)'} · portée ≈ ${fmt(b.portee||pAuto,1)} m${b.portee?' (fabricant)':' (auto)'} à vTerm = ${fmt(state.sim.vTerm||0.25,2)} m/s</div>
       <button class="mini" onclick="copierSupply(${i})" title="Dupliquer cette bouche">⧉</button><button class="mini" onclick="delSupply(${i})">✕</button></div>`;
   }).join('');
-  compactObjectCards('#soufflage','supply',state.supplies);
+  renderSimpleSupplies();
 }
 function renderExtracts(){
-  rememberOpenCards('#extraction');
   const r=state.room;
   $('#extraction').innerHTML=state.extracts.map((e,i)=>{
     const dimLbl=e.type==='rond'?'Ø (m)':(e.type==='carre'||e.type==='grille')?'côté (m)':'longueur (m)';
@@ -996,11 +991,9 @@ function renderExtracts(){
     <button class="mini" onclick="copierExtract(${i})" title="Dupliquer cette reprise">⧉</button><button class="mini" onclick="delExtract(${i})">✕</button></div>`;
   }).join('')+
   `<p class="note">Si la somme des débits de reprise diffère du débit de soufflage, elle est rééquilibrée automatiquement.</p>`;
-  compactObjectCards('#extraction','extract',state.extracts);
-  compactHelp('#extraction');
+  renderSimpleExtracts();
 }
 function renderMobilier(){
-  rememberOpenCards('#mobilier');
   $('#mobilier').innerHTML=state.mobilier.map((m,i)=>`<div class="row"><span class="tag" style="background:${PALETTE[i%PALETTE.length]}22;color:${PALETTE[i%PALETTE.length]}">${esc(m.nom)}</span>
     <label>type<select onchange="presetMeuble(${i},this.value)">${Object.keys(PRESETS).map(p=>`<option ${m.preset===p?'selected':''}>${p}</option>`).join('')}</select></label>
     <label>nom<input type="text" value="${esc(m.nom)}" oninput="updMeuble(${i},'nom',this.value)" style="width:90px"></label>
@@ -1012,7 +1005,7 @@ function renderMobilier(){
     <label>H (m)<input type="number" step="0.05" value="${m.H}" oninput="updMeuble(${i},'H',this.value)"></label>
     <label title="Charge thermique dissipée par cet élément (occupant, bureautique, éclairage…). Négatif = source de froid.">charge (W)<input type="number" step="10" value="${m.pW==null?0:m.pW}" oninput="updMeuble(${i},'pW',this.value)"></label>
     <button class="mini" onclick="copierMeuble(${i})" title="Dupliquer cet élément">⧉</button><button class="mini" onclick="delMeuble(${i})">✕</button></div>`).join('');
-  compactObjectCards('#mobilier','furniture',state.mobilier);
+  renderSimplePiece();
 }
 function renderSimParams(){
   const s=state.sim;
@@ -1033,7 +1026,7 @@ function renderSimParams(){
     <label class="f"><span>Rayonnement parois inclus</span><input type="checkbox" style="width:auto" ${s.rad?'checked':''} onchange="updSimChk('rad',this.checked)" title="Ajoute le rayonnement linéarisé (≈ +5,5 W/m²K) à l'échange des parois avec T ambiante"></label>
     <label class="f" title="Phase 3 : déficit de vitesse dans un cône en aval de chaque meuble (sillage), puis re-projection (conservation de la masse). Plus lent."><span>Sillage des obstacles (phase 3)</span><input type="checkbox" style="width:auto" ${s.wake?'checked':''} onchange="updSimChk('wake',this.checked)"></label>
     <label class="f" title="ΔP supposé à travers les menuiseries pour convertir la perméabilité Q4Pa (m³/h·m² sous 4 Pa) en débit d'infiltration (loi en (ΔP/4)^(2/3))"><span>ΔP infiltration supposé (Pa)</span><input type="number" step="5" min="4" max="200" value="${s.dPInf==null?20:s.dPInf}" oninput="updSim('dPInf',this.value)"></label>`;
-  groupSimParams();
+  renderSimpleSim();
 }
 function renderAffParams(){
   const s=state.sim;
@@ -1182,7 +1175,7 @@ function addPiece(){if(solving)return;const p=defaultPiece('Pièce '+(study.piec
 function delPiece(){if(solving||study.pieces.length<=1)return;if(!confirm('Supprimer la pièce « '+(state.nom||'')+' » ?'))return;study.pieces.splice(study.active,1);switchPiece(Math.max(0,study.active-1));saveLocal();}
 function renamePiece(){if(solving)return;const v=($('#nomPiece').value||'').trim();if(v){state.nom=v;saveLocal();renderPieces();}}
 
-function renderAll(){normalizeAll();renderPieces();renderPiece();renderWindows();renderSupplies();renderExtracts();renderMobilier();renderSimParams();renderAffParams();updateStats();compactHelp('#panneau');}
+function renderAll(){normalizeAll();renderPieces();renderPiece();renderWindows();renderSupplies();renderExtracts();renderMobilier();renderSimParams();renderAffParams();updateStats();}
 let _rvPending=false;
 function refreshViews(){if(_rvPending)return;_rvPending=true;requestAnimationFrame(()=>{_rvPending=false;drawHeatmap();render3D();});}
 function setView(v){
@@ -2379,7 +2372,7 @@ function buildWorkerCode(){
     +'    post({type:"progress",f:0.02,msg:"Construction de la grille…"});\n'
     +'    buildGrid();if(!G.solid.some(v=>!v))throw new Error("La grille ne contient aucune cellule fluide.");buildWindowData();computeSources();buildHeatSources();\n'
     +'    const kC=Math.pow(G.N/6528,2/3);\n'
-    +'    try{G._gpu=gpuSetup();convLines.push("Accélération GPU (WebGL2) active pour les solveurs itératifs.");}catch(e){convLines.push("Calcul sur CPU (GPU indisponible : "+String(e.message||e)+").");}\n'
+    +'    try{G._gpu=gpuSetup();convLines.push("Accélération GPU (WebGL2) active pour les solveurs itératifs.");}catch(e){convLines.push("Moteur CPU actif — accélération GPU indisponible : "+String(e.message||e)+".");}\n'
     +'    await checkPause();post({type:"progress",f:0.02,msg:"Champ potentiel (Poisson)… — grille : "+(G.N>=10000?(Math.round(G.N/1000)+" 000"):G.N)+" cellules"});\n'
     +'    let phi;stage("potentiel",()=>{phi=solvePoissonField(G.S,false,maxIt1,tol1);},0.02,0.06,2000*kC);\n'
     +'    vFromPhi(phi);\n'
@@ -2405,8 +2398,8 @@ function buildWorkerCode(){
     +'      stage("température "+p,()=>{tempN=solveTransport("T",maxIt1,tol1,tempN);},f0p+0.78*dP,f0p+dP,5200*kC);\n'
     +'    }\n'
     +'    for(let c=0;c<G.N;c++)if(!G.solid[c]&&(!Number.isFinite(ageN[c])||!Number.isFinite(tempN[c])||!Number.isFinite(G.vc[3*c])||!Number.isFinite(G.vc[3*c+1])||!Number.isFinite(G.vc[3*c+2])))throw new Error("Champ non fini à la cellule "+c+" : calcul interrompu.");\n'
+    +'    if(G._gpuMsg)convLines.push("Moteur CPU actif — accélération GPU indisponible : "+G._gpuMsg+". Le calcul de référence continue sur CPU.");\n'
     +'    sim={age:ageN,temp:tempN,streams:[],conv:convLines.slice(),warn:(G.warn||[]).slice(),converged:false,stale:false,preview:fast};\n'
-    +'    if(G._gpuMsg)sim.warn.push("GPU : "+G._gpuMsg+" — calcul terminé sur CPU (résultat complet).");\n'
     +'    computeResults();sim.converged=(G.convergenceIssues||0)===0;sim.res.converged=sim.converged;\n'
     +'    buildStreamlines();\n'
     +'    sim.connected=checkConnectivity();\n'
@@ -2427,15 +2420,24 @@ function setP(f,t){const p=Number.isFinite(f)?clamp(f,0,1):0;$('#progressBar>div
 /* Badge d'état du moteur de calcul (GPU WebGL2 vs CPU) à partir des lignes de convergence */
 function updateGpuBadge(conv,warn){
   const el=$('#gpuBadge');if(!el)return;
-  const t=(conv||[]).join(' '),w=(warn||[]).join(' ');
-  if(/GPU :/.test(w)){el.textContent='\u25a0 Calcul CPU (repli GPU)';el.style.color='#fbbf24';}
-  else if(/Acc\u00e9l\u00e9ration GPU/.test(t)){el.textContent='\u25a0 GPU WebGL2 actif';el.style.color='#34d399';}
-  else if(/GPU indisponible/.test(t)){el.textContent='\u25a0 Calcul CPU (GPU indisponible)';el.style.color='#fbbf24';}
-  else{el.textContent='';el.style.color='';}
+  const lines=conv||[],warnings=warn||[],t=lines.join(' '),w=warnings.join(' ');
+  const cpu=/Moteur CPU actif|Calcul sur CPU \(GPU indisponible/.test(t)||/GPU :/.test(w);
+  if(cpu){
+    const reason=lines.find(l=>/Moteur CPU actif|GPU indisponible/.test(l))||warnings.find(l=>/GPU :/.test(l))||'';
+    el.textContent='● CPU actif';
+    el.style.color='#9fb0c3';
+    el.title='Calcul CPU complet — le GPU est seulement une accélération optionnelle.'+(reason?'\n'+reason:'');
+  }else if(/Acc\u00e9l\u00e9ration GPU/.test(t)){
+    el.textContent='● GPU WebGL2 actif';el.style.color='#34d399';
+    el.title='Les solveurs itératifs utilisent l’accélération GPU WebGL2.';
+  }else{
+    el.textContent='';el.style.color='';
+    el.title='Le GPU est une accélération optionnelle ; le calcul CPU produit le résultat complet.';
+  }
 }
 function exportBlockReason(s,diagnostic){
   if(!s||!s.res)return 'Aucun résultat résolu n’est disponible.';
-  if(s.preview)return 'Un aperçu rapide approximatif est affiché — lancez « Résoudre le champ permanent » avant d’exporter.';
+  if(s.preview)return 'Un aperçu rapide approximatif est affiché — lancez le calcul complet avant d’exporter.';
   if(s.stale)return 'Le résultat est périmé — relancez la résolution avant d’exporter.';
   if(!diagnostic&&s.converged===false)return 'Le résultat est non convergé — relancez la résolution avant d’exporter les champs.';
   if(!diagnostic&&s.connected===false)return 'Les entrées et les reprises ne sont pas connectées — le champ n’est pas exploitable.';
@@ -2443,9 +2445,11 @@ function exportBlockReason(s,diagnostic){
   return '';
 }
 function updateExportButtons(){
-  $('#btnRapport').disabled=!!exportBlockReason(sim,true);
+  const reportDisabled=!!exportBlockReason(sim,true);
   const disabled=!!exportBlockReason(sim,false);
+  $('#btnRapport').disabled=reportDisabled;
   $('#btnPng').disabled=disabled;$('#btnCsv').disabled=disabled;
+  document.querySelectorAll('[data-export]').forEach(b=>b.disabled=b.dataset.export==='report'?reportDisabled:disabled);
 }
 function projectedETA(hist,d,elapsed){
   let eta=null;
@@ -2510,7 +2514,7 @@ function cancelActiveSolve(){
 }
 function finSolveUI(){
   solving=false;paused=false;
-  $('#btnLancer').disabled=false;$('#btnTout').disabled=false;$('#btnPause').disabled=true;$('#btnPause').textContent='Pause';
+  updateSolveControls();
 }
 async function resoudre(){
   if(solving)return;
@@ -2518,7 +2522,7 @@ async function resoudre(){
   if(errors.length){alert('Configuration invalide :\n- '+errors.join('\n- '));return;}
   const piece=state,rev=piece._rev||0,token=++_solveToken;
   solving=true;stopFlag=false;paused=false;killPreview();
-  $('#btnLancer').disabled=true;$('#btnTout').disabled=true;$('#btnPause').disabled=false;$('#btnPause').textContent='Pause';
+  updateSolveControls();
   try{
     const result=await solvePiece(piece);
     result.sim.stale=(piece._rev||0)!==rev;
@@ -2526,12 +2530,13 @@ async function resoudre(){
     piece._simLite=result.sim.stale?null:simLiteOf(piece._run);
     if(token!==_solveToken||state!==piece)return;
     Object.assign(G,result.G);sim=result.sim;
-    const convLines=sim.conv||[],warnings=sim.warn||[];
+    const convLines=sim.conv||[],warnings=(sim.warn||[]).filter(w=>!/^GPU :/.test(w));
     let msg=sim.stale?'⚠ Calcul terminé, mais la configuration a changé pendant le calcul : résultat périmé.':sim.converged===false?'⚠ Calcul terminé SANS CONVERGENCE — ne pas utiliser ce résultat pour une validation.':sim.converged==null?'Calcul terminé — ancien run sans statut de convergence documenté.':'Champ permanent résolu (convergé).';
-    msg+=' Résidu de divergence max : '+sim.res.divRes.toExponential(1)+'. Convergence : '+convLines.join(' · ')+'.';
+    msg+=' Résidu de divergence max : '+sim.res.divRes.toExponential(1)+'.';
     if(warnings.length)msg+=' Avertissements : '+warnings.join(' ');
     setP(1,msg);
-    updateGpuBadge(convLines,warnings);
+    $('#progress').title=convLines.join('\n');
+    updateGpuBadge(convLines,sim.warn||[]);
     ajouterHistorique();updateExportButtons();
     updateStats();drawHeatmap();render3D();renderPieces();saveLocal();
   }catch(e){
@@ -2545,7 +2550,7 @@ async function resoudreTout(){
   if(solving)return;
   const token=++_solveToken;
   solving=true;stopFlag=false;paused=false;killPreview();
-  $('#btnLancer').disabled=true;$('#btnTout').disabled=true;$('#btnPause').disabled=false;$('#btnPause').textContent='Pause';
+  updateSolveControls();
   const n=study.pieces.length;
   let ok=0,failed=0,nonConv=0;
   try{
@@ -2580,7 +2585,7 @@ function pauseReprendre(){
   if(!solving||!_worker)return;
   paused=!paused;
   _worker.postMessage({cmd:paused?'pause':'resume'});
-  $('#btnPause').textContent=paused?'Reprendre':'Pause';
+  updateSolveControls();
 }
 /* --- Aperçu instantané (mode présentation) : résolution rapide sur le thread principal
    (champ potentiel + jets + flottabilité + transport court) pendant qu'on déplace une
@@ -2622,10 +2627,10 @@ function apercuRapide(){
   worker.postMessage({cmd:'preview',seq:seq,state:JSON.parse(JSON.stringify(state))});
 }
 function reinitUI(){
-  $('#btnLancer').disabled=false;$('#btnTout').disabled=false;$('#btnPause').disabled=true;$('#btnPause').textContent='Pause';
+  updateSolveControls();
   updateExportButtons();
   $('#progressBar>div').style.width=sim?'100%':'0';
-  $('#progress').textContent=sim?(sim.stale?'⚠ Résultat périmé — relancez la résolution.':sim.converged===false?'⚠ Résultat non convergé — ne pas utiliser pour une validation.':'Résultats chargés — cliquez sur « Résoudre le champ permanent » pour relancer un calcul.'):'Champ non résolu — cliquez sur « Résoudre le champ permanent ».';
+  $('#progress').textContent=sim?(sim.stale?'⚠ Résultat périmé — relancez le calcul.':sim.converged===false?'⚠ Résultat non convergé — ne pas utiliser pour une validation.':'Résultats chargés — cliquez sur « Calculer » pour relancer.'):'Champ non résolu — cliquez sur « Calculer ».';
 }
 function reinit(){
   cancelActiveSolve();killPreview();
@@ -2633,20 +2638,21 @@ function reinit(){
   reinitUI();updateStats();drawHeatmap();render3D();renderPieces();saveLocal();
 }
 function updateStats(){
-  const el=$('#stats');
+  const el=$('#stats'),simple=!isExpertMode();
+  const emptyLabels=simple?['τ nominal (V/Q)','Renouvellement (ACH)','Âge moyen de l’air','ERE','Vol. zones mortes (âge>2τ)','Temp. moy. zone occ.']:['τ nominal (V/Q)','Renouvellement (ACH)','Âge moyen de l’air','ERE','Vol. balayage ≥ 100 %','Vol. zones mortes (âge>2τ)','Vitesse moy. zone occ.','Temp. moy. zone occ.','Âge aux reprises (bilan)','Déperditions fenêtres','Résidu div max'];
   if(sim&&sim.preview){
-    el.innerHTML='<div class="stat" style="border-color:var(--warn)"><b style="color:var(--warn)">⚡ Aperçu</b><span>Prévision rapide approximative — lancez « Résoudre le champ permanent » pour les métriques validées</span></div>';
+    el.innerHTML='<div class="stat" style="border-color:var(--warn)"><b style="color:var(--warn)">⚡ Aperçu</b><span>Prévision rapide approximative — lancez le calcul complet pour les métriques validées</span></div>';
     return;
   }
   if(!sim||!sim.res){
-    el.innerHTML=['τ nominal (V/Q)','Renouvellement (ACH)','Âge moyen de l’air','ERE','Vol. balayage ≥ 100 %','Vol. zones mortes (âge>2τ)','Vitesse moy. zone occ.','Temp. moy. zone occ.','Âge aux reprises (bilan)','Déperditions fenêtres','Résidu div max'].map(s=>`<div class="stat"><b>—</b><span>${s}</span></div>`).join('');
+    el.innerHTML=emptyLabels.map(s=>`<div class="stat"><b>—</b><span>${s}</span></div>`).join('');
     return;
   }
   const R=sim.res,oz=R.oz,banners=[];
-  if(sim.stale)banners.push('<div class="stat" style="border-color:var(--warn)"><b style="color:var(--warn)">⚠ Résultat périmé</b><span>La configuration a changé : relancez la résolution.</span></div>');
+  if(sim.stale)banners.push('<div class="stat" style="border-color:var(--warn)"><b style="color:var(--warn)">⚠ Résultat périmé</b><span>La configuration a changé : relancez le calcul.</span></div>');
   if(sim.converged===false)banners.push('<div class="stat" style="border-color:var(--danger)"><b style="color:var(--danger)">⚠ Non convergé</b><span>Ne pas utiliser ce résultat pour une validation.</span></div>');
-  for(const w of sim.warn||[])banners.push('<div class="stat" style="border-color:var(--warn)"><b style="color:var(--warn)">⚠ Avertissement</b><span>'+esc(w)+'</span></div>');
-  el.innerHTML=banners.join('')+[
+  for(const w of sim.warn||[])if(!/^GPU :/.test(w))banners.push('<div class="stat" style="border-color:var(--warn)"><b style="color:var(--warn)">⚠ Avertissement</b><span>'+esc(w)+'</span></div>');
+  const metrics=[
     [fmt(R.tauN/60,1)+' min','τ nominal (V/Q)'],
     [fmt(R.ACH,1)+' vol/h','Renouvellement (ACH)'],
     [fmt(R.ageMoy/60,1)+' min','Âge moyen de l’air'],
@@ -2659,7 +2665,9 @@ function updateStats(){
     [fmt((R.depWin||0)+(R.depInf||0),0)+' W','Déperditions fenêtres (U·ΔT + infiltr.)'],
     [fmt(R.qInt||0,0)+' W','Apports internes (charge mobilier)'],
     [R.divRes.toExponential(1),'Résidu div max']
-  ].map(p=>`<div class="stat"><b>${p[0]}</b><span>${p[1]}</span></div>`).join('');
+  ];
+  const visible=simple?[metrics[0],metrics[1],metrics[2],metrics[3],metrics[5],metrics[7]]:metrics;
+  el.innerHTML=banners.join('')+visible.map(p=>`<div class="stat"><b>${p[0]}</b><span>${p[1]}</span></div>`).join('');
 }
 
 /* ================= Visualisation 2D (heat map) ================= */
@@ -3409,7 +3417,7 @@ function marquerPerime(){
   if(sim){sim.stale=true;updateExportButtons();}
   if(sim&&!solving){
     const p=$('#progress');
-    if(p&&p.textContent.indexOf('⚠')!==0)p.textContent='⚠ Configuration modifiée depuis la dernière résolution — relancez « Résoudre le champ permanent » pour mettre à jour la heat map.';
+    if(p&&p.textContent.indexOf('⚠')!==0)p.textContent='⚠ Configuration modifiée depuis la dernière résolution — relancez le calcul pour mettre à jour la carte.';
   }
 }
 /* ================= Rapport ================= */

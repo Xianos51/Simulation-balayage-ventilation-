@@ -166,12 +166,15 @@ test('copierURL produit une URL file valide sans métriques périmées dans le h
   assert.equal(shared.pieces[0]._simLite,null);
 });
 
-test('le badge signale un repli CPU même après une initialisation GPU réussie',()=>{
+test('le badge CPU reste neutre et conserve la raison technique en infobulle',()=>{
   const {context,run}=loadCore();
-  const el={textContent:'',style:{}};
+  const el={textContent:'',style:{},title:''};
   context.document.querySelector=()=>el;
-  run(`updateGpuBadge(['Accélération GPU (WebGL2) active'],['GPU : défaut — calcul terminé sur CPU'])`);
-  assert.match(el.textContent,/CPU/);
+  run(`updateGpuBadge(['Accélération GPU (WebGL2) active','Moteur CPU actif — accélération GPU indisponible : WebGL2 indisponible.'],[])`);
+  assert.equal(el.textContent,'● CPU actif');
+  assert.equal(el.style.color,'#9fb0c3');
+  assert.match(el.title,/WebGL2 indisponible/);
+  assert.doesNotMatch(el.textContent,/repli|problème/i);
 });
 
 test('projectedETA utilise des secondes et un résidu réellement décroissant',()=>{
@@ -217,6 +220,8 @@ test('le worker généré exécute un petit cas CPU avec progression finie',asyn
   assert.equal(done.sim.res.tauN,480);
   assert.equal(done.sim.res.ACH,7.5);
   assert.ok(done.sim.res.divRes<1e-10);
+  assert.ok(done.sim.conv.some(l=>l.includes('Moteur CPU actif')));
+  assert.equal(done.sim.warn.some(w=>/^GPU :/.test(w)),false);
   assert.ok(messages.filter(m=>m.type==='progress').every(m=>Number.isFinite(m.f)));
 });
 
@@ -316,27 +321,33 @@ test('updateStats affiche les alertes et échappe leurs messages',()=>{
   const {context,run}=loadCore();
   const el={innerHTML:''};
   context.document.querySelector=s=>s==='#stats'?el:null;
-  run(`sim={res:${metrics},age:new Float64Array(1),temp:new Float64Array(1),streams:[],conv:[],warn:['<img src=x>'],connected:true,converged:false,stale:true};updateStats()`);
+  run(`sim={res:${metrics},age:new Float64Array(1),temp:new Float64Array(1),streams:[],conv:[],warn:['<img src=x>','GPU : ancien repli'],connected:true,converged:false,stale:true};updateStats()`);
   assert.match(el.innerHTML,/Non convergé/);
   assert.match(el.innerHTML,/Résultat périmé/);
   assert.match(el.innerHTML,/&lt;img src=x&gt;/);
   assert.doesNotMatch(el.innerHTML,/<img src=x>/);
+  assert.doesNotMatch(el.innerHTML,/ancien repli/);
 });
 
 test('applyVersion affiche la version et sa date dans l’en-tête',()=>{
   const {context,run}=loadCore();
   const el={textContent:''};
   context.document.querySelector=s=>s==='#appVersion'?el:null;
-  assert.equal(run(`appVersionLabel()`),'Version 2026-12-23d — 23/12/2026');
+  assert.equal(run(`appVersionLabel()`),'Version 2026-12-23e — 23/12/2026');
   run(`applyVersion()`);
-  assert.equal(el.textContent,'Version 2026-12-23d — 23/12/2026');
+  assert.equal(el.textContent,'Version 2026-12-23e — 23/12/2026');
 });
 
-test('la version et le calcul principal sont présents dans le HTML statique',()=>{
+test('la version statique et le mode simple sont présents sans sections à tiroir',()=>{
   const header=html.match(/<header>([\s\S]*?)<\/header>/)[1];
-  assert.match(header,/Version 2026-12-23d — 23\/12\/2026/);
-  assert.match(header,/class="primary headerSolve"/);
-  assert.match(html,/<meta name="application-version" content="2026-12-23d">/);
+  assert.match(header,/Version 2026-12-23e — 23\/12\/2026/);
+  assert.match(header,/id="btnExpert"/);
+  assert.match(html,/id="simplePanel"/);
+  assert.match(html,/id="panneau"[^>]*hidden/);
+  assert.match(html,/id="simplePiece"/);
+  assert.match(html,/id="simpleSupplies"/);
+  assert.match(html,/id="simpleSim"/);
+  assert.doesNotMatch(html,/<details\b/i);
 });
 
 test('genererRapport produit un diagnostic complet avec les bonnes métadonnées',async()=>{
@@ -358,5 +369,5 @@ test('genererRapport produit un diagnostic complet avec les bonnes métadonnées
   assert.match(frame.srcdoc,/Convergence atteinte/);
   assert.match(frame.srcdoc,/en 2 passes/);
   assert.match(frame.srcdoc,/V = 8,0 m³/);
-  assert.ok(frame.srcdoc.includes('Version 2026-12-23d — 23/12/2026'));
+  assert.ok(frame.srcdoc.includes('Version 2026-12-23e — 23/12/2026'));
 });

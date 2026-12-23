@@ -86,8 +86,11 @@ Deux façons, sans rien installer (un navigateur suffit) :
 
 ## Développement et tests
 
-L’en-tête de l’application et chaque rapport indiquent la **version et sa date de
-publication** pour vérifier immédiatement le fichier utilisé.
+L’en-tête de l’application et chaque rapport indiquent la **version `2026-12-23d` et sa
+date de publication** pour vérifier immédiatement le fichier utilisé. La version est inscrite
+dans le HTML statique : elle reste visible même si JavaScript ne s’initialise pas. Les sections,
+les aides, les fiches d’équipements et les paramètres avancés sont repliables, sans suppression
+de réglage ; un bouton **Calculer** reste accessible dans l’en-tête.
 
 Le fonctionnement utilisateur ne nécessite toujours aucune installation. Pour les
 développements, Node.js 22 suffit, sans paquet npm :
@@ -96,8 +99,9 @@ développements, Node.js 22 suffit, sans paquet npm :
 node --test tests/*.test.mjs
 ```
 
-Les 37 tests couvrent la validation, la persistance, les métriques, le CSV, l'ETA, l'annulation,
-la concurrence multi-pièces et l'exécution réelle du worker sur des cas CPU de référence.
+Les 38 tests couvrent la validation, la persistance, les métriques, le CSV, l'ETA, l'annulation,
+la concurrence multi-pièces, la version statique et l'exécution réelle du worker sur des cas CPU
+de référence.
 La même commande est exécutée par GitHub Actions sur les pull requests et sur `main`.
 
 ## Lecture des indicateurs

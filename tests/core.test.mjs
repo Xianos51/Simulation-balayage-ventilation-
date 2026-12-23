@@ -327,9 +327,16 @@ test('applyVersion affiche la version et sa date dans l’en-tête',()=>{
   const {context,run}=loadCore();
   const el={textContent:''};
   context.document.querySelector=s=>s==='#appVersion'?el:null;
-  assert.equal(run(`appVersionLabel()`),'Version 2026-12-23c — 23/12/2026');
+  assert.equal(run(`appVersionLabel()`),'Version 2026-12-23d — 23/12/2026');
   run(`applyVersion()`);
-  assert.equal(el.textContent,'Version 2026-12-23c — 23/12/2026');
+  assert.equal(el.textContent,'Version 2026-12-23d — 23/12/2026');
+});
+
+test('la version et le calcul principal sont présents dans le HTML statique',()=>{
+  const header=html.match(/<header>([\s\S]*?)<\/header>/)[1];
+  assert.match(header,/Version 2026-12-23d — 23\/12\/2026/);
+  assert.match(header,/class="primary headerSolve"/);
+  assert.match(html,/<meta name="application-version" content="2026-12-23d">/);
 });
 
 test('genererRapport produit un diagnostic complet avec les bonnes métadonnées',async()=>{
@@ -351,5 +358,5 @@ test('genererRapport produit un diagnostic complet avec les bonnes métadonnées
   assert.match(frame.srcdoc,/Convergence atteinte/);
   assert.match(frame.srcdoc,/en 2 passes/);
   assert.match(frame.srcdoc,/V = 8,0 m³/);
-  assert.ok(frame.srcdoc.includes('Version 2026-12-23c — 23/12/2026'));
+  assert.ok(frame.srcdoc.includes('Version 2026-12-23d — 23/12/2026'));
 });

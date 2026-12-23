@@ -369,12 +369,21 @@ les métriques de référence restent celles de la phase 2 (voir validation ci-d
   révisions contre les résultats périmés, aperçus non exportables, suppression de meuble
   avec détachment/réindexation des ouvertures, deltas de comparaison non trompeurs,
   CSV solide à 11 colonnes avec BOM UTF-8 et canvas 3D non réalloué à chaque frame.
-- **Traçabilité** : badge d’en-tête initialisé avec la version `2026-12-23c` et sa date de
-  publication, libellé repris dans chaque rapport exporté.
+- **Traçabilité** : badge d’en-tête initialisé avec la version `2026-12-23d` et sa date de
+  publication, libellé repris dans chaque rapport exporté. La version `d` est également écrite
+  dans le HTML statique afin de rester visible sans initialisation JavaScript.
+- **Interface** : 14 sections repliables, aides masquables, fiches compactes pour les fenêtres,
+  bouches, reprises et meubles, paramètres de calcul avancés regroupés et bouton **Calculer**
+  dans l’en-tête. Les 69 champs, 17 listes et toutes les actions existantes sont conservés ;
+  l’état d’ouverture des fiches est préservé lors de leur actualisation.
 
 ### Validation effectuée
 
-- `node --test tests/*.test.mjs` : **37 tests réussis**, sans dépendance npm.
+- `node --test tests/*.test.mjs` : **38 tests réussis**, sans dépendance npm.
+- Vérification DOM complète avec JSDOM : version `d` rendue, 14 sections au même niveau,
+  69 champs, 17 listes, 41 boutons (nouveau raccourci compris), 3 paramètres simples et
+  10 paramètres avancés, identifiants existants conservés et fiche ouverte préservée après
+  actualisation. Seules les limites canvas propres à JSDOM sont signalées.
 - Petit cas worker CPU de 64 cellules : convergence atteinte, τN = 480 s, ACH = 7,5 vol/h,
   résidu de divergence < 1e-10 et toutes les progressions finies.
 - Cas worker en infiltration seule : τN = 960 s pour 8 m³ et 30 m³/h, connectivité valide.

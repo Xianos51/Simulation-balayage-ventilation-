@@ -33,8 +33,9 @@ compactés sur une ligne, avec leur détail en infobulle, pour préserver la hau
 Le badge **CPU actif** est un état normal, pas une erreur : le GPU WebGL2 est une accélération
 optionnelle et le CPU exécute le solveur de référence complet. Un clic sur le badge affiche le
 diagnostic exact — étape et message — sans présenter ce repli comme un avertissement de calcul.
-La version `g` corrige aussi le chemin GPU : VAO explicite, conditions Dirichlet alignées sur le
-CPU, warm-start normalisé, critère de stagnation aligné et auto-test des lectures flottantes.
+La version `h` utilise le GPU comme accélération limitée, puis termine obligatoirement le calcul
+sur le CPU de référence. Le badge **GPU + CPU** indique ce fonctionnement hybride ; un résultat
+GPU non convergé n’est jamais présenté comme final.
 
 1. **Pièce & conditions** : dimensions L × l × H, températures ambiante, de soufflage et
    **extérieure** (Text, utilisée par les fenêtres des parois).
@@ -105,7 +106,7 @@ CPU, warm-start normalisé, critère de stagnation aligné et auto-test des lect
 
 ## Développement et tests
 
-L’en-tête de l’application et chaque rapport indiquent la **version `2026-12-23g` et sa
+L’en-tête de l’application et chaque rapport indiquent la **version `2026-12-23h` et sa
 date de publication** pour vérifier immédiatement le fichier utilisé. La version est inscrite
 dans le HTML statique : elle reste visible même si JavaScript ne s’initialise pas. Le mode simple
 est affiché par défaut, sans tiroirs ; le mode expert conserve tous les réglages existants.
@@ -117,9 +118,10 @@ développements, Node.js 22 suffit, sans paquet npm :
 node --test tests/*.test.mjs
 ```
 
-Les 40 tests couvrent la validation, la persistance, les métriques, le CSV, l'ETA, l'annulation,
+Les 42 tests couvrent la validation, la persistance, les métriques, le CSV, l'ETA, l'annulation,
 la concurrence multi-pièces, la version statique, l’interface sans tiroirs, le badge CPU neutre,
-le chemin GPU WebGL2 instrumenté et l'exécution réelle du worker sur des cas CPU de référence.
+le chemin GPU WebGL2 instrumenté, la finition CPU après un GPU non convergé et l'exécution réelle
+du worker sur des cas CPU de référence.
 La même commande est exécutée par GitHub Actions sur les pull requests et sur `main`.
 
 ## Lecture des indicateurs

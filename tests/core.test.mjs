@@ -259,6 +259,20 @@ test('une lecture float refusée est diagnostiquée avec son étape puis replie 
   assert.match(values[3],/readPixels/);
 });
 
+test('la finition CPU garantit la convergence après un GPU non convergé',()=>{
+  const {context,run}=loadCore();
+  context.inputState=smallState(run);
+  const values=run(`(()=>{state=inputState;buildGrid();buildWindowData();computeSources();G._gpu={poisson:()=>{G.convergenceIssues=(G.convergenceIssues||0)+1;G.warn.push('intermédiaire GPU');G.lastConv={converged:false};return new Float64Array(G.N);}};convStage='potentiel';const p=solvePoissonField(G.S,false,2000,1e-7,null);return [G.lastConv.converged,G._gpuHybrid,G._gpu!==null,G.convergenceIssues,G.warn.includes('intermédiaire GPU'),p.length]})()`);
+  assert.deepEqual(Array.from(values),[true,true,true,0,false,64]);
+});
+
+test('la finition CPU garantit aussi le transport après un GPU non convergé',()=>{
+  const {context,run}=loadCore();
+  context.inputState=smallState(run);
+  const values=run(`(()=>{state=inputState;buildGrid();buildWindowData();computeSources();buildHeatSources();const phi=solvePoissonField(G.S,false,2000,1e-7,null);vFromPhi(phi);addJets();project(2000,1e-7);cellVel();distParoi();computeNuT();G._gpu={transport:()=>{G.convergenceIssues=(G.convergenceIssues||0)+1;G.warn.push('intermédiaire transport');G.lastConv={converged:false};return new Float64Array(G.N);}};convStage='âge';const a=solveTransport('age',2000,1e-7,null);return [G.lastConv.converged,G._gpuHybrid,G._gpu!==null,G.convergenceIssues,G.warn.includes('intermédiaire transport'),a.length]})()`);
+  assert.deepEqual(Array.from(values),[true,true,true,0,false,64]);
+});
+
 test('le worker généré exécute un petit cas CPU avec progression finie',async()=>{
   const {run}=loadCore();
   const messages=await executeWorker(run(`buildWorkerCode()`),smallState(run));
@@ -387,14 +401,14 @@ test('applyVersion affiche la version et sa date dans l’en-tête',()=>{
   const {context,run}=loadCore();
   const el={textContent:''};
   context.document.querySelector=s=>s==='#appVersion'?el:null;
-  assert.equal(run(`appVersionLabel()`),'Version 2026-12-23g — 23/12/2026');
+  assert.equal(run(`appVersionLabel()`),'Version 2026-12-23h — 23/12/2026');
   run(`applyVersion()`);
-  assert.equal(el.textContent,'Version 2026-12-23g — 23/12/2026');
+  assert.equal(el.textContent,'Version 2026-12-23h — 23/12/2026');
 });
 
 test('la version statique et le mode simple sont présents sans sections à tiroir',()=>{
   const header=html.match(/<header>([\s\S]*?)<\/header>/)[1];
-  assert.match(header,/Version 2026-12-23g — 23\/12\/2026/);
+  assert.match(header,/Version 2026-12-23h — 23\/12\/2026/);
   assert.match(header,/id="btnExpert"/);
   assert.match(html,/id="simplePanel"/);
   assert.match(html,/id="panneau"[^>]*hidden/);
@@ -426,5 +440,5 @@ test('genererRapport produit un diagnostic complet avec les bonnes métadonnées
   assert.match(frame.srcdoc,/Convergence atteinte/);
   assert.match(frame.srcdoc,/en 2 passes/);
   assert.match(frame.srcdoc,/V = 8,0 m³/);
-  assert.ok(frame.srcdoc.includes('Version 2026-12-23g — 23/12/2026'));
+  assert.ok(frame.srcdoc.includes('Version 2026-12-23h — 23/12/2026'));
 });

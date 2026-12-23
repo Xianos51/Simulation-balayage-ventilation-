@@ -452,7 +452,31 @@ dans un vrai navigateur, le bac à sable ne fournissant ni navigateur ni context
 
 ---
 
-## 11. Évolutions proposées
+## 11. Disposition des vues et compaction des alertes (2026-12-23 — version `2026-12-23f`)
+
+### Corrections livrées
+
+- **Grille bornée à la hauteur de l’écran** : colonne de réglages proportionnelle (`22 %`, avec
+  minimum lisible) et zone de visualisation qui ne dépend plus de la hauteur du panneau de saisie.
+- **Grande vue unique par défaut** : la carte 2D occupe toute la zone disponible ; la 3D et la vue
+  combinée restent accessibles par onglets. Les indicateurs sont déplacés sous la vue.
+- **Canvas adaptatif** : les dimensions du canvas 2D et de son calque suivent la zone disponible au
+  lieu de rester fixées à 960 × 700. La 3D conserve son redimensionnement existant.
+- **Alertes compactes** : les avertissements sont regroupés dans une ligne avec ellipse et détail
+  complet en infobulle, au lieu de multiplier les grandes cartes au-dessus des graphiques.
+- **Mode démo** : il bascule automatiquement vers la 3D lorsqu’il est lancé depuis la carte 2D.
+
+### Validation effectuée
+
+- `node --test tests/*.test.mjs` : **38 tests réussis**.
+- DOM instrumenté sans erreur JavaScript : carte 2D redimensionnée à **1200 × 800**, vue 3D à
+  **1000 × 600**, vue unique active par défaut et indicateurs placés après la zone graphique.
+- Vérifications `file://` et HTTP simulé : modes simple/expert, synchronisation, pause et exports
+  toujours fonctionnels.
+
+---
+
+## 12. Évolutions proposées
 
 ### Priorité fonctionnelle
 

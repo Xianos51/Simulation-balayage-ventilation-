@@ -26,6 +26,10 @@ directement, sans section à tiroir. Le bouton **Mode expert** donne accès à l
 complet — fenêtres, mobilier, multi-pièces, scénarios, historique et paramètres détaillés — sur
 un seul écran. Les deux modes modifient la même étude.
 
+La **carte 2D occupe toute la zone de visualisation par défaut** ; la 3D et la vue combinée sont
+accessibles par onglets. Les indicateurs sont regroupés sous la vue et les avertissements sont
+compactés sur une ligne, avec leur détail en infobulle, pour préserver la hauteur utile du graphique.
+
 Le badge **CPU actif** est un état normal, pas une erreur : le GPU WebGL2 est une accélération
 optionnelle et le CPU exécute le solveur de référence complet. La raison d’indisponibilité du GPU
 reste disponible dans l’infobulle du badge, sans être présentée comme un avertissement de calcul.
@@ -99,7 +103,7 @@ reste disponible dans l’infobulle du badge, sans être présentée comme un av
 
 ## Développement et tests
 
-L’en-tête de l’application et chaque rapport indiquent la **version `2026-12-23e` et sa
+L’en-tête de l’application et chaque rapport indiquent la **version `2026-12-23f` et sa
 date de publication** pour vérifier immédiatement le fichier utilisé. La version est inscrite
 dans le HTML statique : elle reste visible même si JavaScript ne s’initialise pas. Le mode simple
 est affiché par défaut, sans tiroirs ; le mode expert conserve tous les réglages existants.

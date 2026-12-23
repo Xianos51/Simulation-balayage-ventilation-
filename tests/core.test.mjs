@@ -327,26 +327,31 @@ test('updateStats affiche les alertes et échappe leurs messages',()=>{
   assert.match(el.innerHTML,/&lt;img src=x&gt;/);
   assert.doesNotMatch(el.innerHTML,/<img src=x>/);
   assert.doesNotMatch(el.innerHTML,/ancien repli/);
+  assert.match(el.innerHTML,/1 avertissement/);
+  assert.equal((el.innerHTML.match(/class="stat alertStat"/g)||[]).length,3);
 });
 
 test('applyVersion affiche la version et sa date dans l’en-tête',()=>{
   const {context,run}=loadCore();
   const el={textContent:''};
   context.document.querySelector=s=>s==='#appVersion'?el:null;
-  assert.equal(run(`appVersionLabel()`),'Version 2026-12-23e — 23/12/2026');
+  assert.equal(run(`appVersionLabel()`),'Version 2026-12-23f — 23/12/2026');
   run(`applyVersion()`);
-  assert.equal(el.textContent,'Version 2026-12-23e — 23/12/2026');
+  assert.equal(el.textContent,'Version 2026-12-23f — 23/12/2026');
 });
 
 test('la version statique et le mode simple sont présents sans sections à tiroir',()=>{
   const header=html.match(/<header>([\s\S]*?)<\/header>/)[1];
-  assert.match(header,/Version 2026-12-23e — 23\/12\/2026/);
+  assert.match(header,/Version 2026-12-23f — 23\/12\/2026/);
   assert.match(header,/id="btnExpert"/);
   assert.match(html,/id="simplePanel"/);
   assert.match(html,/id="panneau"[^>]*hidden/);
   assert.match(html,/id="simplePiece"/);
   assert.match(html,/id="simpleSupplies"/);
   assert.match(html,/id="simpleSim"/);
+  assert.match(html,/data-v="2d" class="on"/);
+  assert.match(html,/id="pane3d" style="display:none"/);
+  assert.ok(html.indexOf('id="vues"')<html.indexOf('id="stats"'));
   assert.doesNotMatch(html,/<details\b/i);
 });
 
@@ -369,5 +374,5 @@ test('genererRapport produit un diagnostic complet avec les bonnes métadonnées
   assert.match(frame.srcdoc,/Convergence atteinte/);
   assert.match(frame.srcdoc,/en 2 passes/);
   assert.match(frame.srcdoc,/V = 8,0 m³/);
-  assert.ok(frame.srcdoc.includes('Version 2026-12-23e — 23/12/2026'));
+  assert.ok(frame.srcdoc.includes('Version 2026-12-23f — 23/12/2026'));
 });

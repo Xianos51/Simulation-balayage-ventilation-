@@ -20,6 +20,22 @@ Deux façons, sans rien installer (un navigateur suffit) :
 
 ## Mode d'emploi
 
+L’ouverture affiche le **mode simple** : trois blocs **Pièce**, **Ventilation** et **Calcul**,
+puis les exports et six indicateurs essentiels. Les débits et positions courants se modifient
+directement, sans section à tiroir. Le bouton **Mode expert** donne accès à l’ancien panneau
+complet — fenêtres, mobilier, multi-pièces, scénarios, historique et paramètres détaillés — sur
+un seul écran. Les deux modes modifient la même étude.
+
+La **carte 2D occupe toute la zone de visualisation par défaut** ; la 3D et la vue combinée sont
+accessibles par onglets. Les indicateurs sont regroupés sous la vue et les avertissements sont
+compactés sur une ligne, avec leur détail en infobulle, pour préserver la hauteur utile du graphique.
+
+Le badge **CPU actif** est un état normal, pas une erreur : le GPU WebGL2 est une accélération
+optionnelle et le CPU exécute le solveur de référence complet. Un clic sur le badge affiche le
+diagnostic exact — étape et message — sans présenter ce repli comme un avertissement de calcul.
+La version `g` corrige aussi le chemin GPU : VAO explicite, conditions Dirichlet alignées sur le
+CPU, warm-start normalisé, critère de stagnation aligné et auto-test des lectures flottantes.
+
 1. **Pièce & conditions** : dimensions L × l × H, températures ambiante, de soufflage et
    **extérieure** (Text, utilisée par les fenêtres des parois).
 2. **Fenêtres sur les parois** : chaque fenêtre est un rectangle sur un mur vertical
@@ -83,14 +99,16 @@ Deux façons, sans rien installer (un navigateur suffit) :
   et bloque leurs exports. Les aperçus rapides ne sont jamais exportables.
 - Les plans doivent rester en coordonnées x ≥ 0 et y ≥ 0. La pause est prise en compte entre
   les étapes de calcul ; la réinitialisation interrompt immédiatement le worker.
+- L’indisponibilité du GPU ne dégrade pas le résultat : le calcul CPU de référence continue et
+  le badge reste neutre. Seules la non-convergence, la péremption et les avertissements physiques
+  sont signalés comme des alertes.
 
 ## Développement et tests
 
-L’en-tête de l’application et chaque rapport indiquent la **version `2026-12-23d` et sa
+L’en-tête de l’application et chaque rapport indiquent la **version `2026-12-23g` et sa
 date de publication** pour vérifier immédiatement le fichier utilisé. La version est inscrite
-dans le HTML statique : elle reste visible même si JavaScript ne s’initialise pas. Les sections,
-les aides, les fiches d’équipements et les paramètres avancés sont repliables, sans suppression
-de réglage ; un bouton **Calculer** reste accessible dans l’en-tête.
+dans le HTML statique : elle reste visible même si JavaScript ne s’initialise pas. Le mode simple
+est affiché par défaut, sans tiroirs ; le mode expert conserve tous les réglages existants.
 
 Le fonctionnement utilisateur ne nécessite toujours aucune installation. Pour les
 développements, Node.js 22 suffit, sans paquet npm :
@@ -99,9 +117,9 @@ développements, Node.js 22 suffit, sans paquet npm :
 node --test tests/*.test.mjs
 ```
 
-Les 38 tests couvrent la validation, la persistance, les métriques, le CSV, l'ETA, l'annulation,
-la concurrence multi-pièces, la version statique et l'exécution réelle du worker sur des cas CPU
-de référence.
+Les 40 tests couvrent la validation, la persistance, les métriques, le CSV, l'ETA, l'annulation,
+la concurrence multi-pièces, la version statique, l’interface sans tiroirs, le badge CPU neutre,
+le chemin GPU WebGL2 instrumenté et l'exécution réelle du worker sur des cas CPU de référence.
 La même commande est exécutée par GitHub Actions sur les pull requests et sur `main`.
 
 ## Lecture des indicateurs

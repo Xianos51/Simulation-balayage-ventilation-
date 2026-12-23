@@ -421,7 +421,90 @@ dans un vrai navigateur, le bac à sable ne fournissant ni navigateur ni context
 
 ---
 
-## 10. Évolutions proposées
+## 10. Interface simple et clarification CPU/GPU (2026-12-23 — version `2026-12-23e`)
+
+### Corrections livrées
+
+- **Suppression des tiroirs** introduits dans la version `d` : ils augmentaient le nombre de
+  clics sans réduire réellement la complexité. Aucun élément `<details>` ne reste dans l’interface.
+- **Mode simple par défaut** : blocs **Pièce**, **Ventilation**, **Calcul** et **Résultats**,
+  six champs de pièce, débits et positions X/Y des bouches, choix de la maille, calcul, pause,
+  réinitialisation et exports. Six indicateurs essentiels sont affichés au lieu des douze cartes
+  détaillées.
+- **Mode expert unique** : le bouton d’en-tête affiche l’ancien panneau complet sur un seul écran,
+  sans tiroirs. Les deux modes appellent les mêmes fonctions de mise à jour et modifient la même
+  étude ; le choix du mode est conservé localement.
+- **CPU/GPU clarifié** : le repli sur le solveur CPU de référence n’est plus ajouté aux
+  avertissements. Le badge neutre **CPU actif** conserve la raison technique en infobulle ; les
+  anciens avertissements GPU sont filtrés, tandis que les alertes de convergence et de physique
+  restent visibles. Le message final est condensé et le détail de convergence reste en infobulle.
+
+### Validation effectuée
+
+- `node --test tests/*.test.mjs` : **38 tests réussis**, sans dépendance npm.
+- Vérification JSDOM : mode simple visible au démarrage, mode expert masqué, quatre blocs simples,
+  six champs de pièce, deux soufflages et une reprise, six indicateurs simples contre onze en expert,
+  aucun tiroir. Une dimension et un débit saisis en simple sont retrouvés dans les champs experts.
+- Cas par défaut complet exécuté sur CPU : **4 224 cellules**, convergence et connectivité atteintes,
+  τN = **1 248 s**, ACH = **2,884615 vol/h**, âge moyen = **551,132 s**, résidu de divergence =
+  **9,56e-8**, durée sandbox = **19,34 s**, aucun avertissement. La raison CPU affichée est
+  `OffscreenCanvas indisponible`, sans faire échouer le calcul.
+
+---
+
+## 11. Disposition des vues et compaction des alertes (2026-12-23 — version `2026-12-23f`)
+
+### Corrections livrées
+
+- **Grille bornée à la hauteur de l’écran** : colonne de réglages proportionnelle (`22 %`, avec
+  minimum lisible) et zone de visualisation qui ne dépend plus de la hauteur du panneau de saisie.
+- **Grande vue unique par défaut** : la carte 2D occupe toute la zone disponible ; la 3D et la vue
+  combinée restent accessibles par onglets. Les indicateurs sont déplacés sous la vue.
+- **Canvas adaptatif** : les dimensions du canvas 2D et de son calque suivent la zone disponible au
+  lieu de rester fixées à 960 × 700. La 3D conserve son redimensionnement existant.
+- **Alertes compactes** : les avertissements sont regroupés dans une ligne avec ellipse et détail
+  complet en infobulle, au lieu de multiplier les grandes cartes au-dessus des graphiques.
+- **Mode démo** : il bascule automatiquement vers la 3D lorsqu’il est lancé depuis la carte 2D.
+
+### Validation effectuée
+
+- `node --test tests/*.test.mjs` : **38 tests réussis**.
+- DOM instrumenté sans erreur JavaScript : carte 2D redimensionnée à **1200 × 800**, vue 3D à
+  **1000 × 600**, vue unique active par défaut et indicateurs placés après la zone graphique.
+- Vérifications `file://` et HTTP simulé : modes simple/expert, synchronisation, pause et exports
+  toujours fonctionnels.
+
+---
+
+## 12. Correction du chemin GPU WebGL2 (2026-12-23 — version `2026-12-23g`)
+
+### Corrections livrées
+
+- **Initialisation WebGL2** : VAO explicite avant les draws, suppression du forcing
+  `high-performance` et conservation du message d’erreur du navigateur.
+- **Transport aligné sur le CPU** : les cellules Dirichlet voisines utilisent `dirValT` ou zéro
+  selon la grandeur, et les warm-starts réimposent ces valeurs avant le premier passage GPU.
+- **Convergence** : le critère de stagnation Poisson GPU utilise les mêmes seuils que le CPU
+  (`5` contrôles en augmentation après `500` itérations) au lieu de replier prématurément.
+- **Lectures flottantes** : fonction `readFloat` commune qui vérifie le format/type de lecture et
+  chaque erreur GL. Un auto-test `readPixels` est exécuté dès la création des framebuffers.
+- **Diagnostic exploitable** : statut structuré `active / stage / message`, conservé dans les runs
+  et affiché dans la zone de message par un clic sur le badge moteur.
+
+### Validation effectuée
+
+- `node --test tests/*.test.mjs` : **40 tests réussis**.
+- Contexte WebGL2 instrumenté : `gpuSetup`, Poisson et transport exécutés avec VAO, **4 draws**,
+  **3 lectures float validées** et **4 shaders** compilés dans le mock.
+- Injection d’une erreur `readPixels` : repli CPU effectif avec étape `potentiel` et message
+  `readPixels` conservé dans le diagnostic.
+- Les tests CPU de référence et les vérifications DOM/`file://` restent verts. La validation sur
+  le pilote GPU physique de l’utilisateur reste nécessaire : le sandbox ne fournit pas de WebGL
+  matériel.
+
+---
+
+## 13. Évolutions proposées
 
 ### Priorité fonctionnelle
 

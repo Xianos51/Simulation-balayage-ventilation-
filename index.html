@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="application-version" content="2026-12-23d">
+<meta name="application-release-date" content="2026-12-23">
+<meta http-equiv="Cache-Control" content="no-cache">
 <title>Simulateur de balayage de ventilation — champ permanent</title>
 <style>
 :root{
@@ -10,13 +13,14 @@
   --txt:#e8eef6; --mut:#9fb0c3; --acc:#38bdf8; --acc2:#34d399; --warn:#fbbf24; --danger:#f87171;
 }
 *{box-sizing:border-box}
-body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--txt);font-size:14px}
-header{background:linear-gradient(90deg,#0b3b5c,#0f5e46);padding:12px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-header h1{font-size:18px;margin:0;font-weight:600}
-header p{margin:0;color:#cfe6ef;font-size:12px}
-main{display:grid;grid-template-columns:400px 1fr;gap:10px;padding:10px;height:calc(100vh - 54px)}
+body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--txt);font-size:14px;min-height:100vh;display:flex;flex-direction:column}
+header{background:linear-gradient(90deg,#0b3b5c,#0f5e46);padding:12px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;flex:none}
+header h1{font-size:18px;margin:0;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header p{margin:0;color:#cfe6ef;font-size:12px;flex:1;min-width:260px}
+header .headerSolve{margin-left:auto;white-space:nowrap}
+main{display:grid;grid-template-columns:400px 1fr;gap:10px;padding:10px;flex:1;min-height:0}
 aside{background:var(--panel);border:1px solid var(--bord);border-radius:10px;overflow-y:auto;padding:12px}
-section#visu{display:flex;flex-direction:column;gap:8px;min-width:0}
+section#visu{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0}
 h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--acc);margin:14px 0 6px;border-bottom:1px solid var(--bord);padding-bottom:4px}
 h2:first-child{margin-top:0}
 label.f{display:flex;align-items:center;gap:6px;margin:4px 0;color:var(--mut);font-size:12.5px}
@@ -36,8 +40,8 @@ button.green:hover{background:#047857}
 button:disabled{opacity:.45;cursor:not-allowed}
 button.mini{padding:2px 7px;font-size:11px}
 .btnline{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-#stats{display:flex;gap:8px;flex-wrap:wrap}
-.stat{background:var(--panel);border:1px solid var(--bord);border-radius:8px;padding:6px 10px;min-width:120px}
+#stats{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding-bottom:4px}
+.stat{background:var(--panel);border:1px solid var(--bord);border-radius:8px;padding:6px 10px;min-width:120px;flex:0 0 auto}
 .stat b{display:block;font-size:15px;color:var(--acc2)}
 .stat span{font-size:10.5px;color:var(--mut)}
 #tabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
@@ -63,13 +67,32 @@ button.mini{padding:2px 7px;font-size:11px}
 input[type=range]{padding:0}
 #progressBar{height:8px;background:var(--panel2);border-radius:4px;overflow:hidden;margin-top:6px}
 #progressBar>div{height:100%;width:0;background:var(--acc);transition:width .15s}
-@media (max-width:1000px){main{grid-template-columns:1fr;height:auto}section#visu{height:80vh}}
+#appVersion{display:inline-block;padding:3px 8px;border:1px solid var(--acc);border-radius:5px;background:rgba(15,22,32,.45);white-space:nowrap}
+.panelSection{border-bottom:1px solid var(--bord);margin:8px 0;padding-bottom:6px}
+.panelSection>summary{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--acc);padding:7px 0;cursor:pointer;font-weight:600;list-style:none}
+.panelSection>summary::after,.objectCard>summary::after{content:'+';float:right;color:var(--acc);font-weight:400}
+.panelSection[open]>summary::after,.objectCard[open]>summary::after{content:'−'}
+summary::-webkit-details-marker{display:none}
+summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.help>summary,.advancedParams>summary{color:var(--mut);font-size:11px;cursor:pointer;margin:6px 0;list-style:none}
+.help>summary::after,.advancedParams>summary::after{content:'+';float:right;color:var(--acc)}
+.help[open]>summary::after,.advancedParams[open]>summary::after{content:'−'}
+.objectCard{display:block;padding:0;overflow:hidden}
+.objectCard>summary{cursor:pointer;padding:8px;font-size:12px;font-weight:600;color:var(--txt);list-style:none}
+.objectSummary{font-size:11px;font-weight:400;color:var(--mut)}
+.objectFields{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:7px;border-top:1px solid var(--bord)}
+.basicParams{padding:2px 0}
+.advancedFields{padding:4px 0 4px 8px;border-left:2px solid var(--bord)}
+#progress{overflow-wrap:anywhere}
+.note{overflow-wrap:anywhere}
+@media (max-width:1000px){main{grid-template-columns:1fr;height:auto;flex:none}section#visu{height:80vh}header .headerSolve{margin-left:0}}
 </style>
 </head>
 <body>
 <header>
-  <h1>Simulateur de balayage de ventilation <span id="appVersion" style="font-size:11px;color:#e8eef6;font-weight:600;vertical-align:middle;margin-right:8px;white-space:nowrap" title="Version et date de publication de l’application"></span><span id="gpuBadge" style="font-size:11px;font-weight:600;vertical-align:middle;margin-left:10px"></span></h1>
-  <p>Fichier unique autonome — pièce, bouches, reprises, mobilier → résolution du champ d'air en régime permanent (grille 3D) → heat map de balayage / âge / température / vitesse, vue 3D des lignes de courant, rapport.</p>
+  <h1>Balayage ventilation <span id="appVersion" style="font-size:12px;color:#fff;font-weight:700;vertical-align:middle" title="Version et date de publication de l’application">Version 2026-12-23d — 23/12/2026</span><span id="gpuBadge" style="font-size:11px;font-weight:600;vertical-align:middle"></span></h1>
+  <p>Dimensionnement et comparaison CVC — calcul local, fichier autonome.</p>
+  <button class="primary headerSolve" onclick="resoudre()" aria-label="Calculer la pièce active">▶ Calculer</button>
 </header>
 <main>
   <aside id="panneau">
@@ -276,7 +299,7 @@ function montageLabel(m){
 }
 const FACE_LABEL={'x+':'face +x (est)','x-':'face −x (ouest)','y+':'face +y (nord)','y-':'face −y (sud)','z+':'face supérieure (dessus, souffle vers le haut)'};
 
-const APP_VERSION='2026-12-23c';
+const APP_VERSION='2026-12-23d';
 const APP_RELEASE_DATE='2026-12-23';
 const $=s=>document.querySelector(s);
 function appVersionLabel(){return 'Version '+APP_VERSION+' — '+APP_RELEASE_DATE.split('-').reverse().join('/');}
@@ -688,6 +711,141 @@ function dirOf(b,r){
 }
 
 /* ================= Rendu du panneau ================= */
+function compactHelp(root){
+  const el=typeof root==='string'?$(root):root;
+  if(!el)return;
+  for(const note of Array.from(el.querySelectorAll('p.note'))){
+    if(note.id==='progress'||note.closest('details.help'))continue;
+    const details=document.createElement('details');
+    details.className='help';
+    const summary=document.createElement('summary');
+    summary.textContent='Aide';
+    note.replaceWith(details);
+    details.appendChild(summary);
+    details.appendChild(note);
+  }
+}
+function initInterface(){
+  const panel=$('#panneau');
+  if(!panel||panel.dataset.interfaceReady==='1')return;
+  const titles=['Étude multi-pièces','Pièce et températures','Fenêtres','Soufflage','Reprises','Mobilier et obstacles','Calcul','Affichage','Import / export','Scénarios','Historique','Comparaison','Exports','Aide et méthodologie'];
+  const openSections=new Set([1,3,4,6]);
+  const headings=Array.from(panel.children).filter(el=>el.tagName==='H2');
+  headings.forEach((h2,i)=>{
+    const section=document.createElement('details');
+    section.className='panelSection';
+    section.open=openSections.has(i);
+    const summary=document.createElement('summary');
+    summary.textContent=titles[i]||h2.textContent;
+    let node=h2.nextSibling;
+    h2.replaceWith(section);
+    section.appendChild(summary);
+    while(node&&node.tagName!=='H2'){const next=node.nextSibling;section.appendChild(node);node=next;}
+  });
+  compactHelp(panel);
+  panel.dataset.interfaceReady='1';
+}
+function rememberOpenCards(root){
+  const el=typeof root==='string'?$(root):root;
+  if(!el)return;
+  el._openCards=new Set(Array.from(el.children).filter(el=>el.tagName==='DETAILS'&&el.classList.contains('objectCard')&&el.open).map(el=>el.dataset.cardId));
+}
+function montageShort(m){
+  if(!m||m==='plafond')return'Plafond';
+  if(m==='cloison')return'Cloison';
+  if(m.indexOf('edge')===0)return'Bord '+(parseInt(m.slice(4),10)+1);
+  return m;
+}
+function objectSummary(kind,o,i){
+  if(!o)return'';
+  if(kind==='window'){
+    const q=windowQEff(o,state.sim);
+    return'Fenêtre '+(i+1)+' · Bord '+((o.edge|0)+1)+' · '+fmt(o.larg,2)+' × '+fmt(o.haut,2)+' m'+(q>0?' · '+fmt(q,1)+' m³/h':'');
+  }
+  if(kind==='supply'||kind==='extract'){
+    const label=kind==='supply'?'Soufflage ':'Reprise ';
+    const q=kind==='extract'&&!o.q?'Q auto':fmt(o.q||0,0)+' m³/h';
+    return label+(i+1)+' · '+(TYPE_LABEL[o.type]||o.type||'Grille')+' · '+montageShort(o.montage)+' · '+q;
+  }
+  const nom=o.nom||'Élément '+(i+1);
+  return nom+' · '+fmt(o.L,2)+' × '+fmt(o.l,2)+' × '+fmt(o.H,2)+' m';
+}
+function updateObjectSummary(card,kind,o,i){
+  if(!o)return;
+  const summary=card.querySelector('summary');
+  if(!summary)return;
+  const text=objectSummary(kind,o,i);
+  const tag=Array.from(summary.children).find(el=>el.classList.contains('tag'));
+  const detail=summary.querySelector('.objectSummary');
+  if(tag&&detail){
+    const prefix=kind==='window'?'Fenêtre '+(i+1):kind==='supply'?'Soufflage '+(i+1):kind==='extract'?'Reprise '+(i+1):(o.nom||'Élément '+(i+1));
+    tag.textContent=prefix;
+    detail.textContent=text.slice(prefix.length);
+  }else summary.textContent=text;
+}
+function compactObjectCards(root,kind,items){
+  const el=typeof root==='string'?$(root):root;
+  if(!el)return;
+  const open=el._openCards||new Set();
+  const rows=Array.from(el.children).filter(child=>child.classList.contains('row'));
+  rows.forEach((row,i)=>{
+    const o=items[i];
+    if(!o)return;
+    const card=document.createElement('details');
+    card.className='row objectCard';
+    card.dataset.cardId=String(o.id==null?i:o.id);
+    card.dataset.cardKind=kind;
+    card.open=open.has(card.dataset.cardId);
+    const summary=document.createElement('summary');
+    const fields=document.createElement('div');
+    fields.className='objectFields';
+    while(row.firstChild)fields.appendChild(row.firstChild);
+    const tag=Array.from(fields.children).find(child=>child.classList.contains('tag'));
+    if(tag){
+      summary.appendChild(tag);
+      const detail=document.createElement('span');
+      detail.className='objectSummary';
+      summary.appendChild(detail);
+    }
+    card.appendChild(summary);
+    card.appendChild(fields);
+    row.replaceWith(card);
+    updateObjectSummary(card,kind,o,i);
+  });
+  if(!el._objectCardHandler){
+    el._objectCardHandler=event=>{
+      const card=event.target.closest?event.target.closest('details.objectCard'):null;
+      if(!card||card.parentElement!==el)return;
+      const kind=card.dataset.cardKind;
+      const items=kind==='window'?state.windows:kind==='supply'?state.supplies:kind==='extract'?state.extracts:state.mobilier;
+      const cards=Array.from(el.children).filter(child=>child.classList.contains('objectCard'));
+      const index=cards.indexOf(card);
+      updateObjectSummary(card,kind,items[index],index);
+    };
+    el.addEventListener('input',el._objectCardHandler);
+    el.addEventListener('change',el._objectCardHandler);
+  }
+}
+function groupSimParams(){
+  const root=$('#simparams');
+  if(!root||root.querySelector('details.advancedParams'))return;
+  const labels=Array.from(root.children).filter(el=>el.tagName==='LABEL');
+  if(labels.length!==13)return;
+  const basicIndexes=new Set([0,3,4]);
+  const basic=document.createElement('div');
+  basic.className='basicParams';
+  const advanced=document.createElement('details');
+  advanced.className='advancedParams';
+  const summary=document.createElement('summary');
+  summary.textContent='Paramètres avancés (diffusion, solveur, parois)';
+  const fields=document.createElement('div');
+  fields.className='advancedFields';
+  labels.forEach((label,i)=>(basicIndexes.has(i)?basic:fields).appendChild(label));
+  advanced.appendChild(summary);
+  advanced.appendChild(fields);
+  root.appendChild(basic);
+  root.appendChild(advanced);
+}
 let editPlan=false;
 function renderPiece(){
   const r=state.room;
@@ -707,6 +865,7 @@ function renderPiece(){
      <button class="mini" onclick="resetPoly()" title="Revenir à une pièce rectangulaire L × l">Pièce rectangulaire</button>
    </div>
    <p class="note">Plan actuel : ${r.poly?'polygone à '+nSommets+' sommets (aire '+fmt(polyArea(poly),1)+' m²)':'rectangle '+r.L+' × '+r.l+' m'} — emprise ${fmt(bb.x1-bb.x0,1)} × ${fmt(bb.y1-bb.y0,1)} m. ${editPlan?'<b>Mode édition :</b> glissez un sommet (rond) pour déplacer le plan (dans tous les sens, vers l\'extérieur aussi) ; glissez un point milieu (carré) pour insérer un sommet ; <b>cliquez sur une cote (longueur affichée en m)</b> pour la modifier directement ; double-clic sur un sommet = saisir x,y ; double-clic sur une cote = idem.</b>':'Cliquez « Éditer le plan » pour rendre la pièce non rectangulaire et modifier le plan / les cotes directement sur la vue de dessus (clic sur une cote ou une étiquette F1… = saisie directe).'} Les dimensions L/l d\'une pièce rectangulaire se modifient aussi en cliquant les cotes grises « m » sous/à gauche du plan.</p>`;
+  compactHelp('#piece');
 }
 function toggleEditPlan(){editPlan=!editPlan;if(editPlan&&!state.room.poly){state.room.poly=polyOf(state.room).map(p=>p.slice());ensureCCW(state.room.poly);marquerPerime();}renderPiece();refreshViews();}
 function resetPoly(){if(!confirm('Revenir à une pièce rectangulaire L × l ?'))return;state.room.poly=null;marquerPerime();editPlan=false;renderPiece();saveLocal();refreshViews();}
@@ -756,6 +915,7 @@ function afterPolyEditLight(){marquerPerime();}
 function afterPolyEdit(){afterPolyEditLight();if(state.room.poly)ensureCCW(state.room.poly);const bb=bboxOf(polyOf(state.room));state.room.L=Math.round((bb.x1-bb.x0)*100)/100;state.room.l=Math.round((bb.y1-bb.y0)*100)/100;saveLocal();renderPiece();refreshViews();}
 /* ================= Fenêtres sur les parois ================= */
 function renderWindows(){
+  rememberOpenCards('#fenetres');
   const r=state.room;
   const poly=polyOf(r);
   $('#fenetres').innerHTML=(state.windows||[]).map((w,i)=>{
@@ -771,12 +931,15 @@ function renderWindows(){
       <label title="Perméabilité de la menuiserie (m³/h·m² sous 4 Pa, ex. NF EN 12207). Priorité au débit saisi ci-dessus ; sinon converti en débit : Q4Pa × surface × (ΔP/4)^(2/3) avec ΔP réglé en section 6.">perméa. Q4Pa<input type="number" step="0.1" min="0" value="${w.q4pa==null?0:w.q4pa}" oninput="updWindow(${i},'q4pa',this.value)"></label>
       <button class="mini" onclick="copierWindow(${i})" title="Dupliquer cette fenêtre">⧉</button><button class="mini" onclick="delWindow(${i})">✕</button></div>`;
   }).join('')+'<p class="note">Fenêtre = rectangle sur un bord du plan (pièce rectangulaire ou non) : « pos » = position le long du bord (m), allège z, largeur × hauteur. Les fenêtres échangent avec l’extérieur à la température extérieure (section 1) via U ; l’infiltration est une entrée d’air neuf à T extérieure, rééquilibrée sur les reprises (débit total extrait = soufflage + infiltration). Déplaçables à la souris sur la vue de dessus (traits ambrés « F1… »).</p>';
+  compactObjectCards('#fenetres','window',state.windows||[]);
+  compactHelp('#fenetres');
 }
 function updWindow(i,k,v){marquerPerime();const w=(state.windows||[])[i];if(!w)return;if(k==='edge'){w.edge=parseInt(v);if(isNaN(w.edge))w.edge=0;renderWindows();saveLocal();refreshViews();return;}const x=parseFloat(v);if(!isNaN(x))w[k]=x;saveLocal();refreshViews();}
 function delWindow(i){marquerPerime();state.windows.splice(i,1);renderWindows();saveLocal();refreshViews();}
 function copierWindow(i){marquerPerime();const w=JSON.parse(JSON.stringify(state.windows[i]));w.id=uid++;const e=edgeOf(polyOf(state.room),w.edge==null?0:w.edge);w.pos=clamp((w.pos||0)+0.3,0,Math.max(0,e.len-(w.larg||0)));state.windows.push(w);renderWindows();saveLocal();refreshViews();}
 function addWindow(){marquerPerime();const r=state.room;const larg=1.2;const e=edgeOf(polyOf(r),0);state.windows.push({id:uid++,edge:0,pos:clamp(e.len/2-larg/2,0,Math.max(0,e.len-larg)),z:0.9,larg:larg,haut:1.4,u:2.0,q:0});renderWindows();saveLocal();refreshViews();}
 function renderSupplies(){
+  rememberOpenCards('#soufflage');
   const r=state.room;
   $('#soufflage').innerHTML=state.supplies.map((b,i)=>{
     const dimLbl=b.type==='rond'?'Ø (m)':(b.type==='carre'||b.type==='grille')?'côté (m)':'longueur (m)';
@@ -808,8 +971,10 @@ function renderSupplies(){
       <div style="width:100%;font-size:10.5px;color:var(--mut)">v0 = ${fmt(v0e,2)} m/s${b.v0?' (fabricant)':' (auto depuis Q)'} · portée ≈ ${fmt(b.portee||pAuto,1)} m${b.portee?' (fabricant)':' (auto)'} à vTerm = ${fmt(state.sim.vTerm||0.25,2)} m/s</div>
       <button class="mini" onclick="copierSupply(${i})" title="Dupliquer cette bouche">⧉</button><button class="mini" onclick="delSupply(${i})">✕</button></div>`;
   }).join('');
+  compactObjectCards('#soufflage','supply',state.supplies);
 }
 function renderExtracts(){
+  rememberOpenCards('#extraction');
   const r=state.room;
   $('#extraction').innerHTML=state.extracts.map((e,i)=>{
     const dimLbl=e.type==='rond'?'Ø (m)':(e.type==='carre'||e.type==='grille')?'côté (m)':'longueur (m)';
@@ -831,8 +996,11 @@ function renderExtracts(){
     <button class="mini" onclick="copierExtract(${i})" title="Dupliquer cette reprise">⧉</button><button class="mini" onclick="delExtract(${i})">✕</button></div>`;
   }).join('')+
   `<p class="note">Si la somme des débits de reprise diffère du débit de soufflage, elle est rééquilibrée automatiquement.</p>`;
+  compactObjectCards('#extraction','extract',state.extracts);
+  compactHelp('#extraction');
 }
 function renderMobilier(){
+  rememberOpenCards('#mobilier');
   $('#mobilier').innerHTML=state.mobilier.map((m,i)=>`<div class="row"><span class="tag" style="background:${PALETTE[i%PALETTE.length]}22;color:${PALETTE[i%PALETTE.length]}">${esc(m.nom)}</span>
     <label>type<select onchange="presetMeuble(${i},this.value)">${Object.keys(PRESETS).map(p=>`<option ${m.preset===p?'selected':''}>${p}</option>`).join('')}</select></label>
     <label>nom<input type="text" value="${esc(m.nom)}" oninput="updMeuble(${i},'nom',this.value)" style="width:90px"></label>
@@ -844,6 +1012,7 @@ function renderMobilier(){
     <label>H (m)<input type="number" step="0.05" value="${m.H}" oninput="updMeuble(${i},'H',this.value)"></label>
     <label title="Charge thermique dissipée par cet élément (occupant, bureautique, éclairage…). Négatif = source de froid.">charge (W)<input type="number" step="10" value="${m.pW==null?0:m.pW}" oninput="updMeuble(${i},'pW',this.value)"></label>
     <button class="mini" onclick="copierMeuble(${i})" title="Dupliquer cet élément">⧉</button><button class="mini" onclick="delMeuble(${i})">✕</button></div>`).join('');
+  compactObjectCards('#mobilier','furniture',state.mobilier);
 }
 function renderSimParams(){
   const s=state.sim;
@@ -864,6 +1033,7 @@ function renderSimParams(){
     <label class="f"><span>Rayonnement parois inclus</span><input type="checkbox" style="width:auto" ${s.rad?'checked':''} onchange="updSimChk('rad',this.checked)" title="Ajoute le rayonnement linéarisé (≈ +5,5 W/m²K) à l'échange des parois avec T ambiante"></label>
     <label class="f" title="Phase 3 : déficit de vitesse dans un cône en aval de chaque meuble (sillage), puis re-projection (conservation de la masse). Plus lent."><span>Sillage des obstacles (phase 3)</span><input type="checkbox" style="width:auto" ${s.wake?'checked':''} onchange="updSimChk('wake',this.checked)"></label>
     <label class="f" title="ΔP supposé à travers les menuiseries pour convertir la perméabilité Q4Pa (m³/h·m² sous 4 Pa) en débit d'infiltration (loi en (ΔP/4)^(2/3))"><span>ΔP infiltration supposé (Pa)</span><input type="number" step="5" min="4" max="200" value="${s.dPInf==null?20:s.dPInf}" oninput="updSim('dPInf',this.value)"></label>`;
+  groupSimParams();
 }
 function renderAffParams(){
   const s=state.sim;
@@ -1012,7 +1182,7 @@ function addPiece(){if(solving)return;const p=defaultPiece('Pièce '+(study.piec
 function delPiece(){if(solving||study.pieces.length<=1)return;if(!confirm('Supprimer la pièce « '+(state.nom||'')+' » ?'))return;study.pieces.splice(study.active,1);switchPiece(Math.max(0,study.active-1));saveLocal();}
 function renamePiece(){if(solving)return;const v=($('#nomPiece').value||'').trim();if(v){state.nom=v;saveLocal();renderPieces();}}
 
-function renderAll(){normalizeAll();renderPieces();renderPiece();renderWindows();renderSupplies();renderExtracts();renderMobilier();renderSimParams();renderAffParams();updateStats();}
+function renderAll(){normalizeAll();renderPieces();renderPiece();renderWindows();renderSupplies();renderExtracts();renderMobilier();renderSimParams();renderAffParams();updateStats();compactHelp('#panneau');}
 let _rvPending=false;
 function refreshViews(){if(_rvPending)return;_rvPending=true;requestAnimationFrame(()=>{_rvPending=false;drawHeatmap();render3D();});}
 function setView(v){
@@ -3310,7 +3480,7 @@ sim=state._run?state._run.sim:null;
 if(sim)Object.assign(G,state._run.G);else Object.assign(G,{N:0});
 /* init résiliente : chaque bloc est indépendant — une erreur d'affichage ne doit jamais
    empêcher l'attachement des gestionnaires de souris (attach2D/attach3D) */
-[['renderAll',renderAll],['reinitUI',reinitUI],['drawHeatmap',drawHeatmap],['render3D',render3D]].forEach(p=>{try{p[1]();}catch(e){console.error('init '+p[0]+' :',e);}});
+[['initInterface',initInterface],['renderAll',renderAll],['reinitUI',reinitUI],['drawHeatmap',drawHeatmap],['render3D',render3D]].forEach(p=>{try{p[1]();}catch(e){console.error('init '+p[0]+' :',e);}});
 attach2D();attach3D();
 [['renderScenarios',renderScenarios],['renderHistorique',renderHistorique],['renderComparaison',renderComparaison]].forEach(p=>{try{p[1]();}catch(e){console.error('init '+p[0]+' :',e);}});
 window.addEventListener('resize',()=>{drawHeatmap();render3D();});

@@ -104,10 +104,10 @@ test('computeResults pondère l’âge par le débit propre de chaque reprise',(
   assert.equal(value,50);
 });
 
-test('la sérialisation conserve Qinf et les états de convergence et de péremption',()=>{
+test('la sérialisation conserve Qinf, la convergence, la péremption et le diagnostic GPU',()=>{
   const {run}=loadCore();
-  const values=run(`(()=>{const run={G:{nx:1,ny:1,nz:1,res:1,N:1,tauN:50,ACH:72,volRoom:1,Qtot:1,Qinf:.2,solid:new Uint8Array(1),wall:new Uint8Array(1),S:new Float64Array(1),vc:new Float64Array(3),dirMask:new Uint8Array(1),extMask:new Uint8Array(1)},sim:{age:new Float64Array(1),temp:new Float64Array(1),res:${metrics},streams:[],conv:[],warn:[],connected:true,converged:false,stale:true}};const copy=deserializeRun(serializeRun(run));return [copy.G.Qinf,copy.sim.converged,copy.sim.stale]})()`);
-  assert.deepEqual(Array.from(values),[0.2,false,true]);
+  const values=run(`(()=>{const run={G:{nx:1,ny:1,nz:1,res:1,N:1,tauN:50,ACH:72,volRoom:1,Qtot:1,Qinf:.2,solid:new Uint8Array(1),wall:new Uint8Array(1),S:new Float64Array(1),vc:new Float64Array(3),dirMask:new Uint8Array(1),extMask:new Uint8Array(1)},sim:{age:new Float64Array(1),temp:new Float64Array(1),res:${metrics},streams:[],conv:[],warn:[],connected:true,converged:false,stale:true,gpu:{active:false,stage:'potentiel',message:'readPixels refusé'}}};const copy=deserializeRun(serializeRun(run));return [copy.G.Qinf,copy.sim.converged,copy.sim.stale,copy.sim.gpu.stage]})()`);
+  assert.deepEqual(Array.from(values),[0.2,false,true,'potentiel']);
 });
 
 test('buildCSV produit onze colonnes aussi pour les cellules solides',()=>{
@@ -166,15 +166,20 @@ test('copierURL produit une URL file valide sans métriques périmées dans le h
   assert.equal(shared.pieces[0]._simLite,null);
 });
 
-test('le badge CPU reste neutre et conserve la raison technique en infobulle',()=>{
+test('le badge CPU reste neutre et affiche le diagnostic détaillé au clic',()=>{
   const {context,run}=loadCore();
-  const el={textContent:'',style:{},title:''};
+  const el={textContent:'',style:{},title:'',dataset:{}};
   context.document.querySelector=()=>el;
-  run(`updateGpuBadge(['Accélération GPU (WebGL2) active','Moteur CPU actif — accélération GPU indisponible : WebGL2 indisponible.'],[])`);
+  run(`updateGpuBadge(['Accélération GPU (WebGL2) active'],[],{active:false,stage:'potentiel',message:'readPixels refusé'})`);
   assert.equal(el.textContent,'● CPU actif');
   assert.equal(el.style.color,'#9fb0c3');
-  assert.match(el.title,/WebGL2 indisponible/);
+  assert.match(el.title,/potentiel : readPixels refusé/);
+  assert.match(el.dataset.diagnostic,/potentiel : readPixels refusé/);
   assert.doesNotMatch(el.textContent,/repli|problème/i);
+  const progress={textContent:''};
+  context.document.querySelector=s=>s==='#progress'?progress:el;
+  run(`showGpuDiagnostic()`);
+  assert.match(progress.textContent,/potentiel : readPixels refusé/);
 });
 
 test('projectedETA utilise des secondes et un résidu réellement décroissant',()=>{
@@ -210,6 +215,50 @@ async function executeWorker(code,state){
   return messages;
 }
 
+function installMockGL(context){
+  const mock={draws:0,reads:0,shaders:[],vaoBound:false,failRead:false};
+  let next=1,boundVao=null;
+  const target={
+    NO_ERROR:0,
+    getExtension:()=>({}),
+    createShader:()=>({}),shaderSource:(sh,src)=>mock.shaders.push(src),compileShader:()=>{},
+    getShaderParameter:()=>true,getShaderInfoLog:()=>'',
+    createProgram:()=>({}),attachShader:()=>{},linkProgram:()=>{},getProgramParameter:()=>true,getProgramInfoLog:()=>'',
+    getUniformLocation:()=>({}),createTexture:()=>({}),bindTexture:()=>{},texParameteri:()=>{},texImage2D:()=>{},texSubImage2D:()=>{},
+    createFramebuffer:()=>({}),bindFramebuffer:()=>{},framebufferTexture2D:()=>{},checkFramebufferStatus:()=>gl.FRAMEBUFFER_COMPLETE,
+    createVertexArray:()=>({}),bindVertexArray:v=>{boundVao=v;mock.vaoBound=!!v;},
+    getParameter:p=>p===gl.IMPLEMENTATION_COLOR_READ_FORMAT?gl.RGBA:p===gl.IMPLEMENTATION_COLOR_READ_TYPE?gl.FLOAT:p===gl.MAX_TEXTURE_SIZE?4096:0,
+    readPixels:(x,y,w,h,format,type,out)=>{mock.reads++;if(!mock.failRead)out.fill(0);},
+    getError:()=>mock.failRead?1282:gl.NO_ERROR,
+    drawArrays:()=>{if(!boundVao)throw new Error('VAO manquant');mock.draws++;}
+  };
+  const gl=new Proxy(target,{get:(o,k)=>k in o?o[k]:/^[A-Z0-9_]+$/.test(String(k))?(o[k]=next++):()=>{},set:(o,k,v)=>(o[k]=v,true)});
+  context.OffscreenCanvas=class{getContext(kind){return kind==='webgl2'?gl:null;}};
+  context.mockGL=mock;
+  return mock;
+}
+
+test('le chemin GPU WebGL2 exécute Poisson et transport avec VAO et lecture float validée',()=>{
+  const {context,run}=loadCore();
+  installMockGL(context);
+  context.inputState=smallState(run);
+  const values=run(`(()=>{state=inputState;buildGrid();buildWindowData();computeSources();buildHeatSources();vFromPhi(new Float64Array(G.N));cellVel();distParoi();computeNuT();G._gpu=gpuSetup();const p=G._gpu.poisson(G.S,false,1,1e-7,null),a=G._gpu.transport('age',1,1e-7,null);return [p.length,a.length,mockGL.draws,mockGL.reads,mockGL.shaders.length,mockGL.vaoBound,mockGL.shaders.some(s=>s.includes('if(fl.g>0.5)av='))]})()`);
+  assert.deepEqual(Array.from(values),[64,64,4,3,4,true,true]);
+  assert.equal(run(`gpuSetup.toString().includes('worse>=5&&it>500')`),true);
+  assert.equal(run(`gpuSetup.toString().includes('for(let c=0;c<G.N;c++)if(G.dirMask[c])init[4*c]=isT?G.dirValT[c]:0;')`),true);
+});
+
+test('une lecture float refusée est diagnostiquée avec son étape puis replie sur CPU',()=>{
+  const {context,run}=loadCore();
+  installMockGL(context);
+  context.inputState=smallState(run);
+  const values=run(`(()=>{state=inputState;buildGrid();buildWindowData();computeSources();G._gpu=gpuSetup();mockGL.failRead=true;convStage='potentiel';const p=solvePoissonField(G.S,false,1,1e-7,null);return [p.length,G._gpu===null,G._gpuStage,G._gpuMsg]})()`);
+  assert.equal(values[0],64);
+  assert.equal(values[1],true);
+  assert.equal(values[2],'potentiel');
+  assert.match(values[3],/readPixels/);
+});
+
 test('le worker généré exécute un petit cas CPU avec progression finie',async()=>{
   const {run}=loadCore();
   const messages=await executeWorker(run(`buildWorkerCode()`),smallState(run));
@@ -221,6 +270,9 @@ test('le worker généré exécute un petit cas CPU avec progression finie',asyn
   assert.equal(done.sim.res.ACH,7.5);
   assert.ok(done.sim.res.divRes<1e-10);
   assert.ok(done.sim.conv.some(l=>l.includes('Moteur CPU actif')));
+  assert.equal(done.sim.gpu.active,false);
+  assert.equal(done.sim.gpu.stage,'initialisation');
+  assert.match(done.sim.gpu.message,/OffscreenCanvas indisponible/);
   assert.equal(done.sim.warn.some(w=>/^GPU :/.test(w)),false);
   assert.ok(messages.filter(m=>m.type==='progress').every(m=>Number.isFinite(m.f)));
 });
@@ -335,14 +387,14 @@ test('applyVersion affiche la version et sa date dans l’en-tête',()=>{
   const {context,run}=loadCore();
   const el={textContent:''};
   context.document.querySelector=s=>s==='#appVersion'?el:null;
-  assert.equal(run(`appVersionLabel()`),'Version 2026-12-23f — 23/12/2026');
+  assert.equal(run(`appVersionLabel()`),'Version 2026-12-23g — 23/12/2026');
   run(`applyVersion()`);
-  assert.equal(el.textContent,'Version 2026-12-23f — 23/12/2026');
+  assert.equal(el.textContent,'Version 2026-12-23g — 23/12/2026');
 });
 
 test('la version statique et le mode simple sont présents sans sections à tiroir',()=>{
   const header=html.match(/<header>([\s\S]*?)<\/header>/)[1];
-  assert.match(header,/Version 2026-12-23f — 23\/12\/2026/);
+  assert.match(header,/Version 2026-12-23g — 23\/12\/2026/);
   assert.match(header,/id="btnExpert"/);
   assert.match(html,/id="simplePanel"/);
   assert.match(html,/id="panneau"[^>]*hidden/);
@@ -374,5 +426,5 @@ test('genererRapport produit un diagnostic complet avec les bonnes métadonnées
   assert.match(frame.srcdoc,/Convergence atteinte/);
   assert.match(frame.srcdoc,/en 2 passes/);
   assert.match(frame.srcdoc,/V = 8,0 m³/);
-  assert.ok(frame.srcdoc.includes('Version 2026-12-23f — 23/12/2026'));
+  assert.ok(frame.srcdoc.includes('Version 2026-12-23g — 23/12/2026'));
 });

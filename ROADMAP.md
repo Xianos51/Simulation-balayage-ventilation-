@@ -476,7 +476,35 @@ dans un vrai navigateur, le bac à sable ne fournissant ni navigateur ni context
 
 ---
 
-## 12. Évolutions proposées
+## 12. Correction du chemin GPU WebGL2 (2026-12-23 — version `2026-12-23g`)
+
+### Corrections livrées
+
+- **Initialisation WebGL2** : VAO explicite avant les draws, suppression du forcing
+  `high-performance` et conservation du message d’erreur du navigateur.
+- **Transport aligné sur le CPU** : les cellules Dirichlet voisines utilisent `dirValT` ou zéro
+  selon la grandeur, et les warm-starts réimposent ces valeurs avant le premier passage GPU.
+- **Convergence** : le critère de stagnation Poisson GPU utilise les mêmes seuils que le CPU
+  (`5` contrôles en augmentation après `500` itérations) au lieu de replier prématurément.
+- **Lectures flottantes** : fonction `readFloat` commune qui vérifie le format/type de lecture et
+  chaque erreur GL. Un auto-test `readPixels` est exécuté dès la création des framebuffers.
+- **Diagnostic exploitable** : statut structuré `active / stage / message`, conservé dans les runs
+  et affiché dans la zone de message par un clic sur le badge moteur.
+
+### Validation effectuée
+
+- `node --test tests/*.test.mjs` : **40 tests réussis**.
+- Contexte WebGL2 instrumenté : `gpuSetup`, Poisson et transport exécutés avec VAO, **4 draws**,
+  **3 lectures float validées** et **4 shaders** compilés dans le mock.
+- Injection d’une erreur `readPixels` : repli CPU effectif avec étape `potentiel` et message
+  `readPixels` conservé dans le diagnostic.
+- Les tests CPU de référence et les vérifications DOM/`file://` restent verts. La validation sur
+  le pilote GPU physique de l’utilisateur reste nécessaire : le sandbox ne fournit pas de WebGL
+  matériel.
+
+---
+
+## 13. Évolutions proposées
 
 ### Priorité fonctionnelle
 

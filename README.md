@@ -86,6 +86,9 @@ Deux façons, sans rien installer (un navigateur suffit) :
 
 ## Développement et tests
 
+L’en-tête de l’application et chaque rapport indiquent la **version et sa date de
+publication** pour vérifier immédiatement le fichier utilisé.
+
 Le fonctionnement utilisateur ne nécessite toujours aucune installation. Pour les
 développements, Node.js 22 suffit, sans paquet npm :
 
@@ -93,7 +96,7 @@ développements, Node.js 22 suffit, sans paquet npm :
 node --test tests/*.test.mjs
 ```
 
-Les 36 tests couvrent la validation, la persistance, les métriques, le CSV, l'ETA, l'annulation,
+Les 37 tests couvrent la validation, la persistance, les métriques, le CSV, l'ETA, l'annulation,
 la concurrence multi-pièces et l'exécution réelle du worker sur des cas CPU de référence.
 La même commande est exécutée par GitHub Actions sur les pull requests et sur `main`.
 

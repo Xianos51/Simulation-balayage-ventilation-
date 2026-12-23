@@ -369,10 +369,12 @@ les métriques de référence restent celles de la phase 2 (voir validation ci-d
   révisions contre les résultats périmés, aperçus non exportables, suppression de meuble
   avec détachment/réindexation des ouvertures, deltas de comparaison non trompeurs,
   CSV solide à 11 colonnes avec BOM UTF-8 et canvas 3D non réalloué à chaque frame.
+- **Traçabilité** : badge d’en-tête initialisé avec la version `2026-12-23c` et sa date de
+  publication, libellé repris dans chaque rapport exporté.
 
 ### Validation effectuée
 
-- `node --test tests/*.test.mjs` : **36 tests réussis**, sans dépendance npm.
+- `node --test tests/*.test.mjs` : **37 tests réussis**, sans dépendance npm.
 - Petit cas worker CPU de 64 cellules : convergence atteinte, τN = 480 s, ACH = 7,5 vol/h,
   résidu de divergence < 1e-10 et toutes les progressions finies.
 - Cas worker en infiltration seule : τN = 960 s pour 8 m³ et 30 m³/h, connectivité valide.

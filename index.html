@@ -68,7 +68,7 @@ input[type=range]{padding:0}
 </head>
 <body>
 <header>
-  <h1>Simulateur de balayage de ventilation <span id="appVersion" style="font-size:11px;color:#7d93ad;font-weight:400;vertical-align:middle"></span><span id="gpuBadge" style="font-size:11px;font-weight:600;vertical-align:middle;margin-left:10px"></span></h1>
+  <h1>Simulateur de balayage de ventilation <span id="appVersion" style="font-size:11px;color:#e8eef6;font-weight:600;vertical-align:middle;margin-right:8px;white-space:nowrap" title="Version et date de publication de l’application"></span><span id="gpuBadge" style="font-size:11px;font-weight:600;vertical-align:middle;margin-left:10px"></span></h1>
   <p>Fichier unique autonome — pièce, bouches, reprises, mobilier → résolution du champ d'air en régime permanent (grille 3D) → heat map de balayage / âge / température / vitesse, vue 3D des lignes de courant, rapport.</p>
 </header>
 <main>
@@ -276,8 +276,11 @@ function montageLabel(m){
 }
 const FACE_LABEL={'x+':'face +x (est)','x-':'face −x (ouest)','y+':'face +y (nord)','y-':'face −y (sud)','z+':'face supérieure (dessus, souffle vers le haut)'};
 
-const APP_VERSION='2026-12-23b';
+const APP_VERSION='2026-12-23c';
+const APP_RELEASE_DATE='2026-12-23';
 const $=s=>document.querySelector(s);
+function appVersionLabel(){return 'Version '+APP_VERSION+' — '+APP_RELEASE_DATE.split('-').reverse().join('/');}
+function applyVersion(){const el=$('#appVersion');if(el)el.textContent=appVersionLabel();}
 const PRESETS={
   'Table':{L:1.6,l:0.8,H:0.75},'Bureau':{L:1.4,l:0.7,H:0.75},'Chaise':{L:0.45,l:0.45,H:0.9},
   'Armoire':{L:1.2,l:0.6,H:2.0},'Étagère':{L:0.9,l:0.3,H:1.8},'Cloison':{L:2.0,l:0.1,H:2.5},
@@ -3263,6 +3266,7 @@ function genererRapport(){
   const recap=study.pieces.length>1?'<h2>Étude multi-pièces — récap des pièces résolues</h2>'+(study.pieces.some(p=>p._simLite&&p._simLite.res)?'<table><tr><th>Pièce</th><th>τN (min)</th><th>ACH</th><th>Âge moy. (min)</th><th>ERE (%)</th><th>Vol. ≥ 100 % (%)</th><th>Zones mortes (%)</th><th>v zone occ. (m/s)</th><th>T zone occ. (°C)</th></tr>'+study.pieces.map(p=>{const R2=p._simLite&&p._simLite.res;if(!R2)return'<tr><td>'+esc(p.nom||'')+'</td><td colspan="8">non résolue</td></tr>';return '<tr><td>'+esc(p.nom||'')+'</td><td>'+fmt(R2.tauN/60,1)+'</td><td>'+fmt(R2.ACH,1)+'</td><td>'+fmt(R2.ageMoy/60,1)+'</td><td>'+fmt(R2.ERE*100,0)+'</td><td>'+fmt(R2.pctOk,0)+'</td><td>'+fmt(R2.pctDead,0)+'</td><td>'+fmt(R2.oz.v,2)+'</td><td>'+fmt(R2.oz.T,1)+'</td></tr>';}).join('')+'</table>':'<p>Une seule pièce résolue.</p>'):'';
   rapportHTML='<!DOCTYPE html><html><head><meta charset="utf-8"><title>Rapport de simulation de balayage</title><style>body{font-family:Arial,sans-serif;font-size:13px;margin:24px;color:#111}h1{font-size:18px}h2{font-size:14px;border-bottom:1px solid #999;margin-top:18px;padding-bottom:3px}table{border-collapse:collapse;margin:8px 0}td,th{border:1px solid #bbb;padding:4px 8px;text-align:left}img{max-width:100%;border:1px solid #999}.kpi{display:flex;gap:12px;flex-wrap:wrap}.kpi div{border:1px solid #bbb;padding:8px 12px;min-width:110px}.kpi b{display:block;font-size:16px}p{line-height:1.5}.sliceGrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}</style></head><body>'
   +'<h1>Rapport de simulation de balayage de ventilation — '+esc(new Date().toLocaleString('fr-FR'))+'</h1>'
+  +'<p><b>Version de l’application :</b> '+esc(appVersionLabel())+'</p>'
   +'<h2>Pièce active : '+esc(state.nom||('Pièce '+(study.active+1)))+' — conditions</h2><p>Plan : '+(r.poly?'polygone à '+poly.length+' sommets':'rectangle')+' — emprise '+fmt(bb.x1-bb.x0,1)+' × '+fmt(bb.y1-bb.y0,1)+' m — aire '+fmt(area,1)+' m² — hauteur '+r.H+' m (V = '+fmt(G.volRoom||area*r.H,1)+' m³) — T ambiante '+r.Tamb+' °C — T de soufflage '+r.Tsouf+' °C — <b>T extérieure '+fmt(r.Text==null?r.Tamb:r.Text,1)+' °C</b> — résolution de grille '+s.res+' m — seed '+s.seed+' — zone d’occupation z ≤ '+s.zocc+' m — vTerm (portée des jets) '+fmt(s.vTerm||0.25,2)+' m/s — échange parois h = '+fmt(s.hWall==null?2:s.hWall,1)+(s.rad?' + 5,5 (rayonnement)':'')+' W/m²K — couplage flottabilité '+clamp(Math.round(s.nCoupl||2),2,8)+' passe(s)'+(s.wake?' — sillage des obstacles activé':' — sillage désactivé')+'.</p>'
   +recap
   +'<h2>Fenêtres (bords du plan)</h2>'+(state.windows&&state.windows.length?'<table><tr><th></th><th>Bord</th><th>pos (m)</th><th>allège z (m)</th><th>larg × haut (m)</th><th>U (W/m²K)</th><th>Infil. (m³/h)</th><th>Q4Pa (m³/h·m²)</th></tr>'+state.windows.map((w,i)=>{const e=edgeOf(poly,clamp(w.edge==null?0:w.edge,0,poly.length-1));return '<tr><td>F'+(i+1)+'</td><td>Bord '+(clamp(w.edge==null?0:w.edge,0,poly.length-1)+1)+' ('+fmt(e.len,1)+' m)</td><td>'+fmt(w.pos,2)+'</td><td>'+fmt(w.z,2)+'</td><td>'+fmt(w.larg,2)+' × '+fmt(w.haut,2)+'</td><td>'+(w.u==null?2:w.u)+'</td><td>'+(w.q||0)+'</td><td>'+fmt(w.q4pa||0,2)+'</td></tr>';}).join('')+'</table>'+(state.windows.some(w=>(w.q4pa||0)>0)?'<p>Infiltration par perméabilité : Q = Q4Pa·S·(ΔP/4)^(2/3) avec ΔP = '+fmt(s.dPInf==null?20:s.dPInf,0)+' Pa supposé.</p>':''):'<p>Aucune fenêtre définie — les parois échangent avec T ambiante (h = '+fmt(s.hWall==null?2:s.hWall,1)+(s.rad?' + 5,5 (rayonnement)':'')+' W/m²K).</p>')
@@ -3298,6 +3302,7 @@ function fermerRapport(){$('#overlay').hidden=true;}
 function imprimerRapport(){const f=$('#repFrame');f.contentWindow.focus();f.contentWindow.print();}
 function telechargerRapport(){const blob=new Blob([rapportHTML],{type:'text/html'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='rapport-balayage.html';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);}
 /* ================= Init ================= */
+applyVersion();
 loadHash()||loadLocal();
 uid=1+allIds();
 normalizeAll();

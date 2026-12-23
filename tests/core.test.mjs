@@ -323,6 +323,15 @@ test('updateStats affiche les alertes et échappe leurs messages',()=>{
   assert.doesNotMatch(el.innerHTML,/<img src=x>/);
 });
 
+test('applyVersion affiche la version et sa date dans l’en-tête',()=>{
+  const {context,run}=loadCore();
+  const el={textContent:''};
+  context.document.querySelector=s=>s==='#appVersion'?el:null;
+  assert.equal(run(`appVersionLabel()`),'Version 2026-12-23c — 23/12/2026');
+  run(`applyVersion()`);
+  assert.equal(el.textContent,'Version 2026-12-23c — 23/12/2026');
+});
+
 test('genererRapport produit un diagnostic complet avec les bonnes métadonnées',async()=>{
   const {context,run}=loadCore();
   const state=smallState(run);
@@ -342,4 +351,5 @@ test('genererRapport produit un diagnostic complet avec les bonnes métadonnées
   assert.match(frame.srcdoc,/Convergence atteinte/);
   assert.match(frame.srcdoc,/en 2 passes/);
   assert.match(frame.srcdoc,/V = 8,0 m³/);
+  assert.ok(frame.srcdoc.includes('Version 2026-12-23c — 23/12/2026'));
 });

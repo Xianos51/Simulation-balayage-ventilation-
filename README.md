@@ -15,6 +15,8 @@ Deux façons, sans rien installer (un navigateur suffit) :
    (activation : `Settings → Pages → Deploy from a branch → <branche par défaut> → /`).
 2. **Hors ligne** : télécharger `index.html` et l'ouvrir directement dans le navigateur
    (`file://`). Le fichier est 100 % autonome : aucune dépendance, aucun réseau requis.
+   Pour transmettre une étude à une autre personne, utiliser l'export JSON : une URL
+   `file://` ne fonctionne que sur le poste qui possède le fichier.
 
 ## Mode d'emploi
 
@@ -65,12 +67,46 @@ Deux façons, sans rien installer (un navigateur suffit) :
 11. **Export** : rapport HTML imprimable (PDF, heat maps compactes 2 par rangée), heat map PNG, **champs 3D CSV** (x,y,z,âge,
     balayage, température, vitesse), scénario JSON (import/export), URL de partage (config dans le hash).
 
+## Fiabilité et exploitation professionnelle
+
+- La configuration est validée dans l'interface et dans le worker : dimensions, positions,
+  débits, paramètres numériques, présence d'une reprise et débit entrant minimal. Une
+  ventilation par infiltration sans bouche de soufflage est acceptée.
+- Le domaine vertical est borné par le plafond ou la toiture locale : aucune cellule
+  fluide n'est créée au-dessus, et les bouches/jets peuvent occuper toute la hauteur sous pente.
+- Les imports JSON sont structurellement validés (50 Mo maximum) et les grilles sont
+  limitées à 5 millions de cellules. Un import invalide ne remplace pas l'étude en cours.
+- Une limite d'itérations, une stagnation ou un résidu non fini marque le run **NON
+  CONVERGÉ**. Les exports PNG/CSV sont alors bloqués ; le rapport reste disponible comme
+  diagnostic avec un avertissement explicite.
+- Toute modification de la configuration marque les anciens résultats comme **périmés**
+  et bloque leurs exports. Les aperçus rapides ne sont jamais exportables.
+- Les plans doivent rester en coordonnées x ≥ 0 et y ≥ 0. La pause est prise en compte entre
+  les étapes de calcul ; la réinitialisation interrompt immédiatement le worker.
+
+## Développement et tests
+
+L’en-tête de l’application et chaque rapport indiquent la **version et sa date de
+publication** pour vérifier immédiatement le fichier utilisé.
+
+Le fonctionnement utilisateur ne nécessite toujours aucune installation. Pour les
+développements, Node.js 22 suffit, sans paquet npm :
+
+```bash
+node --test tests/*.test.mjs
+```
+
+Les 37 tests couvrent la validation, la persistance, les métriques, le CSV, l'ETA, l'annulation,
+la concurrence multi-pièces et l'exécution réelle du worker sur des cas CPU de référence.
+La même commande est exécutée par GitHub Actions sur les pull requests et sur `main`.
+
 ## Lecture des indicateurs
 
 - **τ nominal = V/Q** et **ACH** : renouvellement d'air nominal.
 - **Taux de balayage local = τ nominal / âge local de l'air × 100 %** : 100 % = mélange
   parfait local ; > 100 % = air renouvelé plus vite que la moyenne (ex. piston) ;
-  < 100 % = air âgé. Bleu = bon balayage, rouge = mauvais, gris = non résolu.
+  < 100 % = air âgé. Bleu = valeur faible, rouge = valeur élevée (donc favorable pour
+  le balayage), gris = non résolu.
 - **ERE (efficacité de renouvellement)** = τN / âge moyen volumique : ~100 % en mélange
   parfait, ~200 % en piston, < 100 % s'il y a des zones mortes / court-circuits.
 - **% du volume avec âge > 2 τN** : part de la pièce en zone morte.
@@ -121,10 +157,25 @@ derrière les meubles ; l'effet Coanda est modélisé de façon simplifiée — 
 paroi proche, voir ROADMAP phase 2), et la turbulence est modélisée par une diffusion
 turbulente algébrique.
 
+## Évolutions proposées
+
+Les priorités détaillées sont dans [ROADMAP.md](ROADMAP.md) :
+
+- **Calcul** : solveurs coopératifs interruptibles, multigrille, WebGPU et WASM SIMD avec
+  repli WebGL2/CPU, sans rompre le fichier HTML autonome.
+- **Fonctionnel** : occupations et scénarios horaires, CO₂/humidité/polluants, pièces
+  couplées par débits de porte, analyses de sensibilité et présets normatifs.
+- **NPU Intel** : métamodèle ONNX optionnel via WebNN pour pré-estimer un champ et détecter
+  les configurations à risque ; OpenVINO serait réservé à une version poste optionnelle.
+  Le NPU ne remplacerait pas le solveur de référence ; la compatibilité dépend du Core
+  Ultra, du pilote, du système et du navigateur.
+
 ## Dépôt
 
 - Repo : `Xianos51/Simulation-balayage-ventilation-`
 - Livrable : `index.html` (fichier unique autonome).
 - `ROADMAP.md` : contexte, arbitrages, phases 1-3, journal des décisions, validation.
+- `tests/core.test.mjs` : tests autonomes Node.js, sans dépendance.
+- `.github/workflows/tests.yml` : intégration continue des tests.
 - Branches : la branche par défaut sert le site Pages ; les évolutions passent par des
   branches `vibe/...` + pull requests.

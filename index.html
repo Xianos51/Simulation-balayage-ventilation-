@@ -68,7 +68,7 @@ input[type=range]{padding:0}
 </head>
 <body>
 <header>
-  <h1>Simulateur de balayage de ventilation <span id="appVersion" style="font-size:11px;color:#7d93ad;font-weight:400;vertical-align:middle"></span><span id="gpuBadge" style="font-size:11px;font-weight:600;vertical-align:middle;margin-left:10px"></span></h1>
+  <h1>Simulateur de balayage de ventilation <span id="appVersion" style="font-size:11px;color:#e8eef6;font-weight:600;vertical-align:middle;margin-right:8px;white-space:nowrap" title="Version et date de publication de l’application"></span><span id="gpuBadge" style="font-size:11px;font-weight:600;vertical-align:middle;margin-left:10px"></span></h1>
   <p>Fichier unique autonome — pièce, bouches, reprises, mobilier → résolution du champ d'air en régime permanent (grille 3D) → heat map de balayage / âge / température / vitesse, vue 3D des lignes de courant, rapport.</p>
 </header>
 <main>
@@ -170,7 +170,7 @@ function gauss(){let u=0,v=0,s=0;do{u=RNG()*2-1;v=RNG()*2-1;s=u*u+v*v;}while(s>=
 function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
 function fmt(x,d){if(x==null||isNaN(x))return'—';d=d==null?1:d;return x.toFixed(d).replace('.',',');}
 function postP(f,msg,extra){if(typeof window==='undefined')self.postMessage(Object.assign({type:'progress',f:f,msg:msg},extra||{}));}
-function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
 
 /* ================= État ================= */
 let uid=1;
@@ -187,17 +187,16 @@ const DEFAULT_PIECE={
   extracts:[{id:uid++,montage:'plafond',type:'grille',dim:0.4,dim2:null,x:0.3,y:0.3,z:2.6,q:0,cloison:0,face:'x+'}],
   mobilier:[
     {id:uid++,preset:'Table',nom:'Table 1',x:2,y:1.2,z:0,L:1.6,l:0.8,H:0.75},
-    {id:uid++,preset:'Table 2',x:4,y:1.2,z:0,L:1.6,l:0.8,H:0.75}
+    {id:uid++,preset:'Table',nom:'Table 2',x:4,y:1.2,z:0,L:1.6,l:0.8,H:0.75}
   ],
   sim:{res:0.25,nu0:0.005,cnu:0.09,zocc:1.8,seed:42,nstream:24,grandeur:'balayage',tranche:1.1,maxIt:40000,vTerm:0.25,nCoupl:2,wake:0,dPInf:20,hWall:2,rad:0}
 };
-function defaultPiece(nom){const p=JSON.parse(JSON.stringify(DEFAULT_PIECE));p.nom=nom||'Pièce 1';p._run=null;p._simLite=null;return p;}
+function defaultPiece(nom){const p=JSON.parse(JSON.stringify(DEFAULT_PIECE));p.nom=nom||'Pièce 1';p._run=null;p._simLite=null;p._rev=0;for(const arr of [p.supplies,p.extracts,p.mobilier,p.windows])for(const b of arr)b.id=uid++;return p;}
 /* Une étude = plusieurs pièces. `state` pointe toujours vers la pièce active. */
 let study={pieces:[defaultPiece('Pièce 1')],active:0};
 let state=study.pieces[0];
 let sim=null;
 /* résultats complets (champs 3D) conservés en mémoire par pièce ; version allégée en localStorage */
-function simLiteOf(run){return run?{res:run.sim.res,conv:run.sim.conv,warn:run.sim.warn,connected:run.sim.connected}:null;}
 
 /* ================= Géométrie du plan (polygone, rectangle par défaut) ================= */
 function polyOf(r){if(r.poly&&r.poly.length>=3)return r.poly;return [[0,0],[r.L,0],[r.L,r.l],[0,r.l]];}
@@ -218,6 +217,7 @@ function zToit(x,y,r){
   if(t==='deuxpents')return r.H+(Hr-r.H)*(1-Math.abs(2*ty-1));
   return r.H;
 }
+function roofMax(r){return r.toit&&r.toit!=='plat'?Math.max(r.H,r.Hr||r.H*1.5):r.H;}
 function pointInPoly(x,y,poly){let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const xi=poly[i][0],yi=poly[i][1],xj=poly[j][0],yj=poly[j][1];if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))inside=!inside;}return inside;}
 /* Bord k = segment poly[k] -> poly[k+1] (polygone CCW : normale sortante = (dy,-dx)/len) */
 function edgeOf(poly,k){const A=poly[k],B=poly[(k+1)%poly.length];const dx=B[0]-A[0],dy=B[1]-A[1];const len=Math.hypot(dx,dy)||1e-9;return{A:A,B:B,dx:dx/len,dy:dy/len,len:len,out:[dy/len,-dx/len],inn:[-dy/len,dx/len]};}
@@ -276,8 +276,11 @@ function montageLabel(m){
 }
 const FACE_LABEL={'x+':'face +x (est)','x-':'face −x (ouest)','y+':'face +y (nord)','y-':'face −y (sud)','z+':'face supérieure (dessus, souffle vers le haut)'};
 
-const APP_VERSION='2026-12-02d';
+const APP_VERSION='2026-12-23c';
+const APP_RELEASE_DATE='2026-12-23';
 const $=s=>document.querySelector(s);
+function appVersionLabel(){return 'Version '+APP_VERSION+' — '+APP_RELEASE_DATE.split('-').reverse().join('/');}
+function applyVersion(){const el=$('#appVersion');if(el)el.textContent=appVersionLabel();}
 const PRESETS={
   'Table':{L:1.6,l:0.8,H:0.75},'Bureau':{L:1.4,l:0.7,H:0.75},'Chaise':{L:0.45,l:0.45,H:0.9},
   'Armoire':{L:1.2,l:0.6,H:2.0},'Étagère':{L:0.9,l:0.3,H:1.8},'Cloison':{L:2.0,l:0.1,H:2.5},
@@ -291,43 +294,111 @@ const DIR_LABEL_UP={vert:'▲ verticale',a30:'↗ inclinée 30°',a45:'↗ incli
 const GRAND_LABEL={balayage:'Taux de balayage (%)',age:'Âge de l’air (min)',temp:'Température (°C)',vit:'Vitesse (m/s)'};
 
 /* ================= Persistance : localStorage + URL hash ================= */
+function finiteNumber(v){return typeof v==='number'&&Number.isFinite(v);}
+function pieceStructureError(p,strict){
+  if(!p||typeof p!=='object'||Array.isArray(p))return 'Pièce invalide.';
+  if(p.nom!=null&&(typeof p.nom!=='string'||p.nom.length>200))return 'Le nom de la pièce doit être une chaîne de 200 caractères maximum.';
+  if(!p.room||typeof p.room!=='object'||Array.isArray(p.room))return 'Pièce sans géométrie valide.';
+  const nums=(o,keys,label)=>{if(!o||typeof o!=='object')return label+' invalides.';for(const k of keys)if(o[k]!=null&&!finiteNumber(o[k]))return label+' : valeur numérique invalide pour '+k+'.';return '';};
+  let err=nums(p.room,['L','l','H','Tamb','Tsouf','Text','Hr'],'La pièce');if(err)return err;
+  if(p.room.poly!=null){if(!Array.isArray(p.room.poly)||p.room.poly.length<3||p.room.poly.length>200)return 'Le polygone doit contenir entre 3 et 200 sommets.';for(const pt of p.room.poly)if(!Array.isArray(pt)||pt.length!==2||!pt.every(finiteNumber))return 'Le polygone contient une coordonnée invalide.';}
+  for(const key of ['supplies','extracts','mobilier']){
+    if(strict&&!Array.isArray(p[key]))return 'La liste '+key+' est invalide.';
+    if(p[key]!=null&&!Array.isArray(p[key]))return 'La liste '+key+' est invalide.';
+  }
+  if(p.windows!=null&&!Array.isArray(p.windows))return 'La liste windows est invalide.';
+  err=nums(p.sim||{},['res','nu0','cnu','zocc','seed','nstream','maxIt','vTerm','nCoupl','wake','dPInf','hWall','rad'],'Les paramètres');if(err)return err;
+  if(p.sim&&p.sim.grandeur!=null&&(typeof p.sim.grandeur!=='string'||!GRAND_LABEL[p.sim.grandeur]))return 'La grandeur affichée est invalide.';
+  for(const key of ['supplies','extracts'])for(const b of (p[key]||[])){
+    if(!b||typeof b!=='object'||Array.isArray(b))return 'Une ouverture est invalide.';
+    err=nums(b,['id','dim','dim2','x','y','z','q','v0','portee','azi','ori','cloison'],'Une ouverture');if(err)return err;
+    for(const k of ['montage','dir','face'])if(b[k]!=null&&(typeof b[k]!=='string'||b[k].length>40))return 'Une ouverture contient un paramètre textuel invalide.';
+    if(b.type!=null&&(typeof b.type!=='string'||!TYPE_LABEL[b.type]))return 'Le type d’une ouverture est invalide.';
+  }
+  for(const m of (p.mobilier||[])){
+    if(!m||typeof m!=='object'||Array.isArray(m))return 'Un élément de mobilier est invalide.';
+    err=nums(m,['id','x','y','z','L','l','H','pW'],'Le mobilier');if(err)return err;
+    if(m.nom!=null&&(typeof m.nom!=='string'||m.nom.length>200))return 'Le nom du mobilier est invalide.';
+    if(m.preset!=null&&(typeof m.preset!=='string'||m.preset.length>50))return 'Le preset du mobilier est invalide.';
+  }
+  for(const w of p.windows||[]){if(!w||typeof w!=='object'||Array.isArray(w))return 'Une fenêtre est invalide.';err=nums(w,['id','edge','pos','z','larg','haut','u','q','q4pa'],'Une fenêtre');if(err)return err;}
+  return '';
+}
+function validateStudyObject(o){
+  if(o&&(o.format==='balayage-study-v3'||o.format==='balayage-etude-v3')){
+    if(!Array.isArray(o.pieces)||!o.pieces.length||o.pieces.length>100)throw new Error('L’étude doit contenir entre 1 et 100 pièces.');
+    if(!Number.isInteger(o.active)||o.active<0||o.active>=o.pieces.length)throw new Error('La pièce active est invalide.');
+    for(const p of o.pieces){const err=pieceStructureError(p,true);if(err)throw new Error(err);}
+    return true;
+  }
+  if(o&&o.room&&Array.isArray(o.supplies)){const err=pieceStructureError(o,false);if(err)throw new Error(err);return true;}
+  return false;
+}
 /* Sérialise un run complet (champs 3D) en JSON : tableaux typés -> tableaux simples */
 function serializeRun(run){
   if(!run)return null;
   const ta=a=>Array.from(a);
-  return {G:{nx:run.G.nx,ny:run.G.ny,nz:run.G.nz,res:run.G.res,N:run.G.N,tauN:run.G.tauN,ACH:run.G.ACH,volRoom:run.G.volRoom,Qtot:run.G.Qtot,
+  return {G:{nx:run.G.nx,ny:run.G.ny,nz:run.G.nz,res:run.G.res,N:run.G.N,tauN:run.G.tauN,ACH:run.G.ACH,volRoom:run.G.volRoom,Qtot:run.G.Qtot,Qinf:run.G.Qinf||0,
     solid:ta(run.G.solid),wall:run.G.wall?ta(run.G.wall):null,S:ta(run.G.S),vc:ta(run.G.vc),dirMask:ta(run.G.dirMask),extMask:ta(run.G.extMask)},
-    sim:{age:ta(run.sim.age),temp:ta(run.sim.temp),res:run.sim.res,streams:run.sim.streams,conv:run.sim.conv,warn:run.sim.warn,connected:run.sim.connected}};
+    sim:{age:ta(run.sim.age),temp:ta(run.sim.temp),res:run.sim.res,streams:run.sim.streams||[],conv:run.sim.conv||[],warn:run.sim.warn||[],connected:run.sim.connected,converged:run.sim.converged,stale:!!run.sim.stale}};
 }
 function deserializeRun(o){
-  if(!o||!o.G||!o.sim)return null;
-  return {G:{nx:o.G.nx,ny:o.G.ny,nz:o.G.nz,res:o.G.res,N:o.G.N,tauN:o.G.tauN,ACH:o.G.ACH,volRoom:o.G.volRoom,Qtot:o.G.Qtot,
-    solid:new Uint8Array(o.G.solid),wall:o.G.wall?new Uint8Array(o.G.wall):null,S:new Float64Array(o.G.S),vc:new Float64Array(o.G.vc),dirMask:new Uint8Array(o.G.dirMask),extMask:new Uint8Array(o.G.extMask)},
-    sim:{age:new Float64Array(o.sim.age),temp:new Float64Array(o.sim.temp),res:o.sim.res,streams:o.sim.streams||[],conv:o.sim.conv||[],warn:o.sim.warn||[],connected:o.sim.connected}};
+  if(!o||!o.G||!o.sim)throw new Error('Calcul incomplet.');
+  const g=o.G,s=o.sim;
+  for(const k of ['nx','ny','nz'])if(!Number.isInteger(g[k])||g[k]<=0)throw new Error('Dimensions de grille invalides.');
+  const N=g.nx*g.ny*g.nz;
+  if(N>5000000||g.N!==N)throw new Error('Taille de grille invalide.');
+  const num=(v,label,optional)=>{if(v==null&&optional)return 0;if(!finiteNumber(v))throw new Error(label+' invalide.');return v;};
+  const arr=(v,C,n,label)=>{if(!Array.isArray(v)||v.length!==n)throw new Error(label+' : longueur invalide.');const out=new C(v);for(let i=0;i<n;i++)if(!Number.isFinite(out[i]))throw new Error(label+' : valeur invalide.');return out;};
+  for(const k of ['res','tauN','ACH','volRoom','Qtot'])num(g[k],'Le calcul '+k);
+  if(!s.res||typeof s.res!=='object')throw new Error('Métriques absentes.');
+  const res=Object.assign({},s.res);
+  for(const k of ['tauN','ACH','ageMoy','ERE','pctOk','pctDead','divRes','bilanAge'])res[k]=num(res[k],'La métrique '+k);
+  for(const k of ['depWin','depInf','qInt'])res[k]=num(res[k],'La métrique '+k,true);
+  if(!res.oz||typeof res.oz!=='object')throw new Error('Métriques de zone occupée absentes.');
+  res.oz=Object.assign({},res.oz);
+  for(const k of ['n','age','v','T'])res.oz[k]=num(res.oz[k],'La métrique zone occupée '+k);
+  res.oz.pctOk=num(res.oz.pctOk,'La métrique zone occupée pctOk',true);
+  const strings=(v,label)=>{const a=v==null?[]:v;if(!Array.isArray(a)||a.some(x=>typeof x!=='string'))throw new Error(label+' invalides.');return a.slice();};
+  const streams=(s.streams||[]).map(line=>{if(!Array.isArray(line))throw new Error('Ligne de courant invalide.');return line.map(p=>{if(!Array.isArray(p)||p.length<3||!p.slice(0,3).every(finiteNumber))throw new Error('Point de ligne de courant invalide.');return p.slice(0,3);});});
+  return {G:{nx:g.nx,ny:g.ny,nz:g.nz,res:g.res,N:g.N,tauN:g.tauN,ACH:g.ACH,volRoom:g.volRoom,Qtot:g.Qtot,Qinf:num(g.Qinf,'Le débit infiltration',true),
+    solid:arr(g.solid,Uint8Array,N,'Le masque solide'),wall:g.wall?arr(g.wall,Uint8Array,N,'Le masque paroi'):null,S:arr(g.S,Float64Array,N,'Les sources'),vc:arr(g.vc,Float64Array,N*3,'Les vitesses'),dirMask:arr(g.dirMask,Uint8Array,N,'Le masque soufflage'),extMask:arr(g.extMask,Uint8Array,N,'Le masque reprise')},
+    sim:{age:arr(s.age,Float64Array,N,'Les âges'),temp:arr(s.temp,Float64Array,N,'Les températures'),res:res,streams:streams,conv:strings(s.conv,'Les traces de convergence'),warn:strings(s.warn,'Les avertissements'),connected:typeof s.connected==='boolean'?s.connected:undefined,converged:s.converged==null?null:!!s.converged,stale:!!s.stale}};
 }
-function simLiteOf(run){return run?{res:run.sim.res,conv:run.sim.conv,warn:run.sim.warn,connected:run.sim.connected}:null;}
+function simLiteOf(run){return run?{res:run.sim.res,conv:run.sim.conv||[],warn:run.sim.warn||[],connected:run.sim.connected,converged:run.sim.converged,stale:!!run.sim.stale}:null;}
 /* pièce sans le run lourd (localStorage / URL) — le replacer saute _run (tableaux typés) */
-function pieceLite(p){const q=JSON.parse(JSON.stringify(p,(k,v)=>k==='_run'?undefined:v));q._simLite=p._simLite||null;return q;}
+function pieceLite(p){const q=JSON.parse(JSON.stringify(p,(k,v)=>k==='_run'||k==='_rev'?undefined:v));q._simLite=p._simLite||null;return q;}
 function allIds(){let m=0;for(const p of study.pieces)for(const arr of [p.supplies,p.extracts,p.mobilier,p.windows||[]])for(const b of arr)m=Math.max(m,b.id||0);return m;}
-function saveLocal(){try{localStorage.setItem('balayage-study-v3',JSON.stringify({format:'balayage-study-v3',active:study.active,pieces:study.pieces.map(pieceLite)}));}catch(e){}}
+let _storageWarned=false;
+function storageFailed(){
+  if(_storageWarned)return;_storageWarned=true;
+  const p=$('#progress');if(p)p.textContent='⚠ Sauvegarde locale impossible (stockage plein ou désactivé) — exportez régulièrement l’étude en JSON.';
+}
+function saveLocal(){try{localStorage.setItem('balayage-study-v3',JSON.stringify({format:'balayage-study-v3',active:study.active,pieces:study.pieces.map(pieceLite)}));return true;}catch(e){storageFailed();return false;}}
 function loadStudyObject(o){
-  if(o&&(o.format==='balayage-study-v3'||o.format==='balayage-etude-v3')&&Array.isArray(o.pieces)&&o.pieces.length){
-    study={pieces:o.pieces,active:clamp(o.active||0,0,o.pieces.length-1)};
-    for(const p of study.pieces){
-      p._run=(o.format==='balayage-etude-v3')?deserializeRun(p.results):(p._run&&p._run.G?deserializeRun(p._run):null);
+  if(!validateStudyObject(o))return false;
+  if(o.format==='balayage-study-v3'||o.format==='balayage-etude-v3'){
+    const pieces=o.pieces.map(p=>Object.assign({},p));
+    for(const p of pieces){
+      const saved=o.format==='balayage-etude-v3'?p.results:p._run;
+      p._run=saved?deserializeRun(saved):null;
       p._simLite=simLiteOf(p._run)||p._simLite||null;
+      p._rev=0;
     }
+    study={pieces:pieces,active:o.active};
     state=study.pieces[study.active];return true;
   }
-  if(o&&o.room&&o.supplies){ /* ancien format mono-pièce */
-    study={pieces:[Object.assign(defaultPiece('Pièce 1'),o)],active:0};
-    state=study.pieces[0];return true;
-  }
-  return false;
+  study={pieces:[Object.assign(defaultPiece('Pièce 1'),o)],active:0};
+  state=study.pieces[0];return true;
 }
 function loadLocal(){try{const s=localStorage.getItem('balayage-study-v3');if(s&&loadStudyObject(JSON.parse(s))){sim=state._run?state._run.sim:null;return true;}}catch(e){}return false;}
 function loadHash(){try{if(location.hash.length>1&&loadStudyObject(JSON.parse(decodeURIComponent(location.hash.slice(1))))){sim=state._run?state._run.sim:null;return true;}}catch(e){}return false;}
-function copierURL(){const u=location.origin+location.pathname+'#'+encodeURIComponent(JSON.stringify({format:'balayage-study-v3',active:study.active,pieces:study.pieces.map(pieceLite)}));navigator.clipboard.writeText(u).then(()=>{alert('URL copiée dans le presse-papiers :\n'+u);},()=>{prompt('URL de partage :',u);});}
+function copierURL(){
+  const payload={format:'balayage-study-v3',active:study.active,pieces:study.pieces.map(p=>{const q=pieceLite(p);q._simLite=null;return q;})};
+  const u=location.href.split('#')[0]+'#'+encodeURIComponent(JSON.stringify(payload));
+  const fallback=()=>{prompt('URL de partage :',u);};
+  if(navigator.clipboard&&typeof navigator.clipboard.writeText==='function')navigator.clipboard.writeText(u).then(()=>{alert('URL copiée dans le presse-papiers :\n'+u);},fallback);else fallback();
+}
 /* Export de l'étude COMPLÈTE (config de toutes les pièces + calculs déjà faits) */
 function exporterJSON(){
   const o={format:'balayage-etude-v3',date:new Date().toISOString(),active:study.active,
@@ -337,10 +408,13 @@ function exporterJSON(){
 }
 function importerJSON(ev){
   const f=ev.target.files[0];if(!f)return;
+  if(f.size>50000000){alert('Fichier trop volumineux (50 Mo maximum).');ev.target.value='';return;}
   const r=new FileReader();
   r.onload=()=>{
     try{
       const o=JSON.parse(r.result);
+      if(!validateStudyObject(o))throw new Error('format non reconnu');
+      cancelActiveSolve();killPreview();
       if(!loadStudyObject(o))throw new Error('format non reconnu');
       uid=1+allIds();
       normalizeAll();
@@ -352,11 +426,12 @@ function importerJSON(ev){
   };
   r.readAsText(f);ev.target.value='';
 }
-function resetConfig(){if(!confirm('Revenir à la configuration par défaut (pièce unique) ?'))return;study={pieces:[defaultPiece('Pièce 1')],active:0};state=study.pieces[0];sim=null;uid=1+allIds();Object.assign(G,{N:0});reinitUI();renderAll();saveLocal();refreshViews();renderPieces();}
+function resetConfig(){if(!confirm('Revenir à la configuration par défaut (pièce unique) ?'))return;cancelActiveSolve();killPreview();study={pieces:[defaultPiece('Pièce 1')],active:0};state=study.pieces[0];sim=null;uid=1+allIds();Object.assign(G,{N:0});reinitUI();renderAll();saveLocal();refreshViews();renderPieces();}
 
 /* ================= Scénarios nommés (localStorage) ================= */
-function loadScenarios(){try{const s=localStorage.getItem('balayage-scenarios-v2');return s?JSON.parse(s):[];}catch(e){return[];}}
-function saveScenariosList(list){try{localStorage.setItem('balayage-scenarios-v2',JSON.stringify(list));}catch(e){}}
+function loadStorageList(key){try{const s=localStorage.getItem(key),v=s?JSON.parse(s):[];return Array.isArray(v)?v:[];}catch(e){return[];}}
+function loadScenarios(){return loadStorageList('balayage-scenarios-v2');}
+function saveScenariosList(list){try{localStorage.setItem('balayage-scenarios-v2',JSON.stringify(list));return true;}catch(e){storageFailed();return false;}}
 function sauverScenario(){
   const nom=$('#nomScenario').value.trim()||('Scénario '+new Date().toLocaleString('fr-FR'));
   const list=loadScenarios();
@@ -370,6 +445,7 @@ function sauverScenario(){
 function chargerScenario(i){
   const list=loadScenarios();if(!list[i])return;
   if(!confirm('Charger le scénario « '+list[i].nom+' » dans la pièce active ? La configuration actuelle de « '+(state.nom||'Pièce '+(study.active+1))+' » sera remplacée.'))return;
+  cancelActiveSolve();killPreview();
   const np=JSON.parse(JSON.stringify(list[i].state));np.nom=state.nom;np._run=null;np._simLite=null;
   study.pieces[study.active]=np;state=np;
   uid=1+allIds();
@@ -393,10 +469,10 @@ function renderScenarios(){
 }
 
 /* ================= Historique des runs ================= */
-function loadHistory(){try{const s=localStorage.getItem('balayage-history-v2');return s?JSON.parse(s):[];}catch(e){return[];}}
-function saveHistoryList(list){try{localStorage.setItem('balayage-history-v2',JSON.stringify(list.slice(0,30)));}catch(e){}}
+function loadHistory(){return loadStorageList('balayage-history-v2');}
+function saveHistoryList(list){try{localStorage.setItem('balayage-history-v2',JSON.stringify(list.slice(0,30)));return true;}catch(e){storageFailed();return false;}}
 function ajouterHistorique(){
-  if(!sim||!sim.res)return;
+  if(!sim||!sim.res||sim.preview||sim.stale)return;
   const h={
     date:new Date().toISOString(),
     piece:state.nom||('Pièce '+(study.active+1)),
@@ -404,7 +480,8 @@ function ajouterHistorique(){
     state:pieceLite(state),
     res:JSON.parse(JSON.stringify(sim.res)),
     conv:sim.conv?sim.conv.slice():[],
-    warn:sim.warn?sim.warn.slice():[]
+    warn:sim.warn?sim.warn.slice():[],
+    converged:sim.converged
   };
   const list=loadHistory();
   list.unshift(h);
@@ -415,11 +492,12 @@ function ajouterHistorique(){
 function chargerHistorique(i){
   const list=loadHistory();if(!list[i])return;
   if(!confirm('Recharger le run du '+new Date(list[i].date).toLocaleString('fr-FR')+' (pièce « '+(list[i].piece||'?')+' ») dans la pièce active ?'))return;
+  cancelActiveSolve();killPreview();
   const np=JSON.parse(JSON.stringify(list[i].state));np.nom=state.nom;np._run=null;np._simLite=null;
   study.pieces[study.active]=np;state=np;
   uid=1+allIds();
   normalizeAll();
-  sim={res:list[i].res,conv:list[i].conv,warn:list[i].warn,connected:undefined,age:null,temp:null,streams:[]};
+  sim={res:list[i].res,conv:list[i].conv,warn:list[i].warn,connected:undefined,converged:list[i].converged,stale:false,age:null,temp:null,streams:[]};
   Object.assign(G,{N:0});reinitUI();renderAll();saveLocal();refreshViews();renderPieces();
   updateStats();drawHeatmap();render3D();
 }
@@ -436,6 +514,7 @@ function renderHistorique(){
       <span class="tag" style="background:#0b2237;color:var(--acc2)">ERE ${fmt(R.ERE*100,0)}%</span>
       <span class="tag" style="background:#0b2237;color:var(--acc)">âge ${fmt(R.ageMoy/60,1)}min</span>
       <span class="tag" style="background:#0b2237;color:var(--warn)">${fmt(R.pctDead,0)}% mort</span>
+      ${h.converged===false?'<span class="tag" style="background:#3a2f08;color:var(--warn)">NON CONVERGÉ</span>':''}
       <span style="margin-left:auto"><button class="mini" onclick="setCmp('A',${i})" title="Sélectionner comme run A">A</button> <button class="mini" onclick="setCmp('B',${i})" title="Sélectionner comme run B">B</button> <button class="mini" onclick="chargerHistorique(${i})">Charger</button> <button class="mini" onclick="supprimerHistorique(${i})">✕</button></span>
     </div>`;
   }).join('')+'<div class="btnline"><button class="mini" onclick="viderHistorique()">Vider l’historique</button></div>';
@@ -458,6 +537,11 @@ function getRunData(which){
   if(!h)return null;
   return {res:h.res,label:'Run '+(parseInt(which)+1),state:h.state};
 }
+function deltaClass(diff,sense){
+  if(!sense||!Number.isFinite(diff)||diff===0)return '';
+  const good=sense==='low'?diff<0:diff>0;
+  return good?'color:var(--acc2)':'color:var(--danger)';
+}
 function renderComparaison(){
   const selA=$('#cmpA'),selB=$('#cmpB');
   const opts=optionsRuns();
@@ -468,33 +552,38 @@ function renderComparaison(){
   const el=$('#tableComparaison');
   if(!A||!B){el.innerHTML='<p class="note">Sélectionnez deux runs à comparer.</p>';return;}
   const rows=[
-    ['τ nominal (min)',A.res.tauN/60,B.res.tauN/60,1],
-    ['ACH (vol/h)',A.res.ACH,B.res.ACH,1],
-    ['Âge moyen (min)',A.res.ageMoy/60,B.res.ageMoy/60,1],
-    ['ERE (%)',A.res.ERE*100,B.res.ERE*100,0],
-    ['Vol. balayage ≥ 100 % (%)',A.res.pctOk,B.res.pctOk,0],
-    ['Vol. zones mortes (%)',A.res.pctDead,B.res.pctDead,1],
-    ['Vitesse moy. zone occ. (m/s)',A.res.oz.v,B.res.oz.v,2],
-    ['Temp. moy. zone occ. (°C)',A.res.oz.T,B.res.oz.T,1],
-    ['Âge aux reprises (min)',A.res.bilanAge/60,B.res.bilanAge/60,1],
-    ['Déperditions fenêtres (W)',(A.res.depWin||0)+(A.res.depInf||0),(B.res.depWin||0)+(B.res.depInf||0),0],
-    ['Résidu div max',A.res.divRes,B.res.divRes,0,'exp']
+    ['τ nominal (min)',A.res.tauN/60,B.res.tauN/60,1,null,null],
+    ['ACH (vol/h)',A.res.ACH,B.res.ACH,1,null,null],
+    ['Âge moyen (min)',A.res.ageMoy/60,B.res.ageMoy/60,1,null,'low'],
+    ['ERE (%)',A.res.ERE*100,B.res.ERE*100,0,null,null],
+    ['Vol. balayage ≥ 100 % (%)',A.res.pctOk,B.res.pctOk,0,null,'high'],
+    ['Vol. zones mortes (%)',A.res.pctDead,B.res.pctDead,1,null,'low'],
+    ['Vitesse moy. zone occ. (m/s)',A.res.oz.v,B.res.oz.v,2,null,null],
+    ['Temp. moy. zone occ. (°C)',A.res.oz.T,B.res.oz.T,1,null,null],
+    ['Âge aux reprises (min)',A.res.bilanAge/60,B.res.bilanAge/60,1,null,null],
+    ['Déperditions fenêtres (W)',(A.res.depWin||0)+(A.res.depInf||0),(B.res.depWin||0)+(B.res.depInf||0),0,null,null],
+    ['Résidu div max',A.res.divRes,B.res.divRes,0,'exp','low']
   ];
   let html='<table style="width:100%;border-collapse:collapse;font-size:11.5px">';
-  html+='<tr><th style="text-align:left;padding:3px 6px;border-bottom:1px solid var(--bord);color:var(--mut)">Métrique</th><th style="padding:3px 6px;border-bottom:1px solid var(--bord);color:var(--acc)">'+esc(A.label)+'</th><th style="padding:3px 6px;border-bottom:1px solid var(--bord);color:var(--acc2)">'+esc(B.label)+'</th><th style="padding:3px 6px;border-bottom:1px solid var(--bord);color:var(--mut)">Δ</th></tr>';
-  for(const [label,va,vb,d,mode] of rows){
+  html+='<tr><th style="padding:3px 6px;border-bottom:1px solid var(--bord);color:var(--mut);text-align:left">Métrique</th><th style="padding:3px 6px;border-bottom:1px solid var(--bord);color:var(--acc)">'+esc(A.label)+'</th><th style="padding:3px 6px;border-bottom:1px solid var(--bord);color:var(--acc2)">'+esc(B.label)+'</th><th style="padding:3px 6px;border-bottom:1px solid var(--bord);color:var(--mut)">Δ B−A</th></tr>';
+  for(const [label,va,vb,d,mode,sense] of rows){
     const fa=mode==='exp'?va.toExponential(1):fmt(va,d);
     const fb=mode==='exp'?vb.toExponential(1):fmt(vb,d);
     const diff=vb-va;
     const fdiff=mode==='exp'?diff.toExponential(1):fmt(diff,d);
-    const cls=diff>0?'color:var(--acc2)':(diff<0?'color:var(--danger)':'');
+    const cls=deltaClass(diff,sense);
     html+='<tr><td style="padding:3px 6px;border-bottom:1px solid var(--bord)">'+label+'</td><td style="padding:3px 6px;border-bottom:1px solid var(--bord);text-align:right">'+fa+'</td><td style="padding:3px 6px;border-bottom:1px solid var(--bord);text-align:right">'+fb+'</td><td style="padding:3px 6px;border-bottom:1px solid var(--bord);text-align:right;'+cls+'">'+(diff>0?'+':'')+fdiff+'</td></tr>';
   }
-  html+='</table>';
+  html+='</table><p class="note">Les couleurs ne signalent une amélioration ou une dégradation que lorsque le sens souhaitable est univoque.</p>';
   el.innerHTML=html;
 }
 
 /* ================= Géométrie bouches ================= */
+function windowQEff(w,s){
+  const q=w.q||0;if(q>0)return q;
+  const q4=w.q4pa||0,dP=s&&s.dPInf!=null?s.dPInf:20;
+  return q4>0?q4*(w.larg||0)*(w.haut||0)*Math.pow(Math.max(4,dP)/4,2/3):0;
+}
 function effAire(b){
   if(b.type==='rond')return Math.PI*b.dim*b.dim/4;
   if(b.type==='carre'||b.type==='grille')return b.dim*b.dim;
@@ -537,7 +626,7 @@ function posOf(m,r){
   const bbp=bboxOf(polyOf(r));
   const px=clamp(m.x==null?bbp.x1/2:m.x,bbp.x0,bbp.x1),py=clamp(m.y==null?bbp.y1/2:m.y,bbp.y0,bbp.y1);
   const zMax=(r.toit&&r.toit!=='plat')?zToit(px,py,r)-0.02:r.H;
-  const z=clamp(m.z==null?zMax:m.z,0,Math.min(r.H,Math.max(0.3,zMax)));
+  const z=clamp(m.z==null?zMax:m.z,0,Math.max(0.3,zMax));
   const mg=m.montage||'plafond';
   if(mg.indexOf('edge')===0){
     const poly=polyOf(r),k=clamp(parseInt(mg.slice(4))||0,0,poly.length-1),e=edgeOf(poly,k);
@@ -779,7 +868,8 @@ function renderSimParams(){
 function renderAffParams(){
   const s=state.sim;
   const r=state.room;
-  const mx=Math.max(0.2,Math.round((r.H-0.1)*10)/10);
+  const mx=Math.max(0.2,Math.round((roofMax(r)-0.1)*10)/10);
+  s.tranche=clamp(s.tranche,0.1,mx);
   $('#affparams').innerHTML=`
     <label class="f"><span>Grandeur affichée</span><select onchange="updSim('grandeur',this.value)">${Object.keys(GRAND_LABEL).map(g=>`<option value="${g}" ${s.grandeur===g?'selected':''}>${GRAND_LABEL[g]}</option>`).join('')}</select></label>
     <label class="f"><span>Tranche z = <b id="lblTranche">${fmt(s.tranche,1)}</b> m</span><input type="range" id="tranche" min="0.1" max="${mx}" step="0.05" value="${Math.min(s.tranche,mx)}" style="width:160px" oninput="changerTranche(this.value)"></label>`;
@@ -795,7 +885,21 @@ function copierExtract(i){marquerPerime();const e=JSON.parse(JSON.stringify(stat
 function addExtract(){marquerPerime();const bb=bboxOf(polyOf(state.room));state.extracts.push({id:uid++,montage:'plafond',type:'grille',dim:0.4,dim2:null,x:bb.x0+0.3,y:bb.y0+0.3,z:state.room.H,q:0,cloison:0,face:'x+'});renderExtracts();saveLocal();refreshViews();}
 function updMeuble(i,k,v){marquerPerime();const m=state.mobilier[i];if(k==='nom'){m.nom=v;saveLocal();return;}const x=parseFloat(v);if(!isNaN(x))m[k]=x;saveLocal();refreshViews();}
 function presetMeuble(i,p){marquerPerime();const m=state.mobilier[i];m.preset=p;const pr=PRESETS[p];if(pr){m.L=pr.L;m.l=pr.l;m.H=pr.H;}renderMobilier();saveLocal();refreshViews();}
-function delMeuble(i){marquerPerime();state.mobilier.splice(i,1);renderMobilier();saveLocal();refreshViews();}
+function delMeuble(i){
+  const m=state.mobilier[i];if(!m)return;
+  const openings=[...state.supplies,...state.extracts],attached=openings.filter(o=>o.montage==='cloison'&&(o.cloison|0)===i);
+  if(attached.length&&!confirm('Supprimer le meuble « '+(m.nom||'Élément')+' » ? '+attached.length+' ouverture(s) attachée(s) seront replacée(s) au plafond.'))return;
+  marquerPerime();
+  const positions=attached.map(o=>posOf(o,state.room));
+  state.mobilier.splice(i,1);
+  for(const o of openings){
+    if(o.montage!=='cloison')continue;
+    const index=o.cloison|0;
+    if(index===i){const p=positions[attached.indexOf(o)];o.montage='plafond';o.x=p[0];o.y=p[1];o.z=state.room.H;o.cloison=0;o.face='x+';o.dir='vert';o.azi=0;}
+    else if(index>i)o.cloison=index-1;
+  }
+  renderMobilier();renderSupplies();renderExtracts();saveLocal();refreshViews();
+}
 function copierMeuble(i){marquerPerime();const m=JSON.parse(JSON.stringify(state.mobilier[i]));m.id=uid++;const bb=bboxOf(polyOf(state.room));m.x=clamp((m.x||0)+0.3,bb.x0,Math.max(bb.x0,bb.x1-m.L));m.y=clamp((m.y||0)+0.3,bb.y0,Math.max(bb.y0,bb.y1-m.l));m.nom=(m.nom||'Élément')+' (copie)';state.mobilier.push(m);renderMobilier();saveLocal();refreshViews();}
 function addMeuble(){marquerPerime();const n=state.mobilier.length+1;const bb=bboxOf(polyOf(state.room));state.mobilier.push({id:uid++,preset:'Table',nom:'Élément '+n,x:(bb.x0+bb.x1)/2,y:(bb.y0+bb.y1)/2,z:0,L:1.6,l:0.8,H:0.75});renderMobilier();saveLocal();refreshViews();}
 function updSim(k,v){if(k==='grandeur'){state.sim[k]=v;saveLocal();drawHeatmap();return;}const x=parseFloat(v);if(!isNaN(x))state.sim[k]=x;if(k!=='tranche')marquerPerime();saveLocal();}
@@ -806,10 +910,13 @@ function changerTranche(v){state.sim.tranche=parseFloat(v);$('#lblTranche').text
 const LEGACY_EDGE={murY0:0,murX1:1,murY1:2,murX0:3};
 function normalizePiece(p){
   if(!p.room)return;
-  if(!Array.isArray(p.windows))p.windows=[];
+  if(!Number.isInteger(p._rev)||p._rev<0)p._rev=0;
+  const roomDefaults=JSON.parse(JSON.stringify(DEFAULT_PIECE.room));delete roomDefaults.Text;
+  p.room=Object.assign(roomDefaults,p.room);
+  for(const key of ['supplies','extracts','mobilier','windows'])if(!Array.isArray(p[key]))p[key]=[];
   if(p.room.Text==null)p.room.Text=p.room.Tamb;
   if(p.room.poly){if(p.room.poly.length<3)p.room.poly=null;else ensureCCW(p.room.poly);}
-  if(!p.sim)p.sim=JSON.parse(JSON.stringify(DEFAULT_PIECE.sim));
+  p.sim=Object.assign(JSON.parse(JSON.stringify(DEFAULT_PIECE.sim)),p.sim||{});
   if(p.sim.vTerm==null)p.sim.vTerm=0.25;
   if(p.sim.nCoupl==null)p.sim.nCoupl=2;
   if(p.sim.wake==null)p.sim.wake=0;
@@ -817,7 +924,7 @@ function normalizePiece(p){
   if(p.sim.hWall==null)p.sim.hWall=2;
   if(p.sim.rad==null)p.sim.rad=0;
   if(p.room.toit==null)p.room.toit='plat';
-  if(p.room.Hr==null)p.room.Hr=Math.round(p.room.H*1.6*10)/10;
+  if(p.room.Hr==null&&p.room.toit!=='plat')p.room.Hr=Math.round(p.room.H*1.6*10)/10;
   for(const w of p.windows){
     if(w.edge==null){w.edge=(w.mur&&LEGACY_EDGE[w.mur]!=null)?LEGACY_EDGE[w.mur]:0;}
     if(w.q4pa==null)w.q4pa=0;
@@ -825,6 +932,7 @@ function normalizePiece(p){
   }
   for(const m of (p.mobilier||[])){if(m.pW==null)m.pW=0;}
   for(const b of [...(p.supplies||[]),...(p.extracts||[])]){
+    if(b.q==null)b.q=0;
     if(b.v0==null)b.v0=null;if(b.portee==null)b.portee=null;
     if(b.cloison==null)b.cloison=0;if(!b.face)b.face='x+';
     if(b.montage&&LEGACY_EDGE[b.montage]!=null){const k=LEGACY_EDGE[b.montage];b.montage='edge'+k;
@@ -832,18 +940,67 @@ function normalizePiece(p){
     }
   }
 }
-function normalizeAll(){for(const p of study.pieces)normalizePiece(p);normalizePiece(state);}
+function validationErrors(p){
+  const errors=[],r=p.room,s=p.sim||{};
+  if(!r)return ['La pièce ne possède pas de géométrie.'];
+  for(const k of ['L','l'])if(!finiteNumber(r[k])||r[k]<=0)errors.push('Les dimensions L et l doivent être strictement positives.');
+  if(!finiteNumber(r.H)||r.H<=0)errors.push('La hauteur de la pièce doit être strictement positive.');
+  for(const k of ['Tamb','Tsouf','Text'])if(r[k]!=null&&!finiteNumber(r[k]))errors.push('La température '+k+' est invalide.');
+  if(!finiteNumber(s.res)||s.res<=0)errors.push('La résolution de grille doit être strictement positive.');
+  for(const k of ['nu0','cnu','hWall'])if(s[k]!=null&&(!finiteNumber(s[k])||s[k]<0))errors.push('Le paramètre '+k+' doit être positif ou nul.');
+  for(const k of ['vTerm','zocc','nstream'])if(s[k]!=null&&(!finiteNumber(s[k])||s[k]<=0))errors.push('Le paramètre '+k+' doit être strictement positif.');
+  if(s.maxIt!=null&&(!finiteNumber(s.maxIt)||s.maxIt<200))errors.push('Le nombre maximal d’itérations doit être au moins 200.');
+  if(s.nCoupl!=null&&(!finiteNumber(s.nCoupl)||s.nCoupl<2||s.nCoupl>8))errors.push('Le couplage flottabilité doit être compris entre 2 et 8 passes.');
+  if(s.dPInf!=null&&(!finiteNumber(s.dPInf)||s.dPInf<4))errors.push('Le ΔP d’infiltration doit être au moins 4 Pa.');
+  if(s.seed!=null&&!finiteNumber(s.seed))errors.push('La seed aléatoire est invalide.');
+  const poly=polyOf(r),polyBB=bboxOf(poly);
+  if(polyArea(poly)<=0)errors.push('Le plan de la pièce a une surface nulle.');
+  if(polyBB.x0<0||polyBB.y0<0)errors.push('Le plan doit rester en coordonnées x ≥ 0 et y ≥ 0 ; translatez-le avant de résoudre.');
+  if(!Array.isArray(p.extracts)||!p.extracts.length)errors.push('Ajoutez au moins une reprise d’air.');
+  let qSupply=0;
+  for(const b of p.supplies||[]){
+    if(!finiteNumber(b.q)||b.q<0)errors.push('Chaque débit de soufflage doit être positif ou nul.');
+    else qSupply+=b.q;
+    if(!finiteNumber(b.dim)||b.dim<=0)errors.push('Chaque bouche doit avoir une dimension strictement positive.');
+    if(b.type==='fente'&&b.dim2!=null&&(!finiteNumber(b.dim2)||b.dim2<=0))errors.push('Chaque fente doit avoir une épaisseur strictement positive.');
+    for(const k of ['v0','portee'])if(b[k]!=null&&(!finiteNumber(b[k])||b[k]<=0))errors.push('Les données fabricant v0 et portée doivent être strictement positives.');
+    for(const k of ['x','y','z'])if(b[k]!=null&&!finiteNumber(b[k]))errors.push('La position d’une bouche est invalide.');
+  }
+  for(const e of p.extracts||[]){
+    if(!finiteNumber(e.q)||e.q<0)errors.push('Chaque débit de reprise doit être positif ou nul.');
+    if(!finiteNumber(e.dim)||e.dim<=0)errors.push('Chaque reprise doit avoir une dimension strictement positive.');
+    if(e.type==='fente'&&e.dim2!=null&&(!finiteNumber(e.dim2)||e.dim2<=0))errors.push('Chaque fente doit avoir une épaisseur strictement positive.');
+    for(const k of ['x','y','z'])if(e[k]!=null&&!finiteNumber(e[k]))errors.push('La position d’une reprise est invalide.');
+  }
+  let qInf=0;
+  for(const w of p.windows||[]){
+    if(!finiteNumber(w.q||0)||w.q<0||!finiteNumber(w.q4pa||0)||w.q4pa<0)errors.push('Les débits et perméabilités des fenêtres doivent être positifs ou nuls.');
+    if(!finiteNumber(w.larg)||w.larg<=0||!finiteNumber(w.haut)||w.haut<=0)errors.push('Chaque fenêtre doit avoir une largeur et une hauteur strictement positives.');
+    if(w.u!=null&&(!finiteNumber(w.u)||w.u<0))errors.push('Le coefficient U des fenêtres doit être positif ou nul.');
+    for(const k of ['pos','z'])if(w[k]!=null&&!finiteNumber(w[k]))errors.push('La position d’une fenêtre est invalide.');
+    qInf+=windowQEff(w,s);
+  }
+  for(const m of p.mobilier||[]){
+    for(const k of ['L','l','H'])if(!finiteNumber(m[k])||m[k]<=0)errors.push('Les dimensions du mobilier doivent être strictement positives.');
+    for(const k of ['x','y','z'])if(m[k]!=null&&!finiteNumber(m[k]))errors.push('La position du mobilier est invalide.');
+  }
+  if(qSupply+qInf<=0)errors.push('Le débit total entrant (soufflage + infiltration) est nul.');
+  if(finiteNumber(s.res)&&s.res>0){const cells=Math.max(4,Math.ceil(polyBB.x1/s.res))*Math.max(4,Math.ceil(polyBB.y1/s.res))*Math.max(3,Math.ceil(roofMax(r)/s.res));if(cells>5000000)errors.push('La grille dépasse 5 millions de cellules ; utilisez une maille plus grande.');}
+  return errors;
+}
+function normalizeAll(){for(const p of study.pieces)normalizePiece(p);if(!study.pieces.includes(state))normalizePiece(state);}
 function normalizeState(){normalizeAll();}
 
 /* ================= Gestion des pièces (multi-pièces) ================= */
 function renderPieces(){
-  $('#piecesBar').innerHTML=`<select onchange="switchPiece(this.value)">${study.pieces.map((p,i)=>`<option value="${i}" ${i===study.active?'selected':''}>${esc(p.nom||('Pièce '+(i+1)))}${p._run?' ✓':''}</option>`).join('')}</select>
+  $('#piecesBar').innerHTML=`<select onchange="switchPiece(this.value)" ${solving?'disabled':''}>${study.pieces.map((p,i)=>`<option value="${i}" ${i===study.active?'selected':''}>${esc(p.nom||('Pièce '+(i+1)))}${p._run&&!p._run.sim.stale?(p._run.sim.converged===false?' ⚠':' ✓'):''}</option>`).join('')}</select>
     <input type="text" id="nomPiece" value="${esc(state.nom||'')}" style="width:100px" title="Nom de la pièce active">
     <button class="mini" onclick="renamePiece()">Renommer</button>
     <button class="mini" onclick="addPiece()">+ Pièce</button>
     <button class="mini" onclick="delPiece()" ${study.pieces.length<=1?'disabled':''}>✕</button>`;
 }
 function switchPiece(i){
+  if(solving)return;
   i=clamp(parseInt(i)||0,0,study.pieces.length-1);
   study.active=i;state=study.pieces[i];
   normalizePiece(state);
@@ -851,9 +1008,9 @@ function switchPiece(i){
   if(sim)Object.assign(G,state._run.G);else Object.assign(G,{N:0});
   reinitUI();renderAll();saveLocal();refreshViews();renderPieces();
 }
-function addPiece(){const p=defaultPiece('Pièce '+(study.pieces.length+1));study.pieces.push(p);switchPiece(study.pieces.length-1);saveLocal();}
-function delPiece(){if(study.pieces.length<=1)return;if(!confirm('Supprimer la pièce « '+(state.nom||'')+' » ?'))return;study.pieces.splice(study.active,1);switchPiece(Math.max(0,study.active-1));saveLocal();}
-function renamePiece(){const v=($('#nomPiece').value||'').trim();if(v){state.nom=v;saveLocal();renderPieces();}}
+function addPiece(){if(solving)return;const p=defaultPiece('Pièce '+(study.pieces.length+1));study.pieces.push(p);switchPiece(study.pieces.length-1);saveLocal();}
+function delPiece(){if(solving||study.pieces.length<=1)return;if(!confirm('Supprimer la pièce « '+(state.nom||'')+' » ?'))return;study.pieces.splice(study.active,1);switchPiece(Math.max(0,study.active-1));saveLocal();}
+function renamePiece(){if(solving)return;const v=($('#nomPiece').value||'').trim();if(v){state.nom=v;saveLocal();renderPieces();}}
 
 function renderAll(){normalizeAll();renderPieces();renderPiece();renderWindows();renderSupplies();renderExtracts();renderMobilier();renderSimParams();renderAffParams();updateStats();}
 let _rvPending=false;
@@ -877,8 +1034,8 @@ function buildGrid(){
   const r=state.room,res=state.sim.res;
   const poly=ensureCCW(polyOf(r).map(p=>[p[0],p[1]]));
   const bb=bboxOf(poly);
-  const Hmax=Math.max(r.H,r.Hr||r.H); /* toiture : nz couvre le faîtage */
-  const nx=Math.max(4,Math.ceil(bb.x1/res)),ny=Math.max(4,Math.ceil(bb.y1/res)),nz=Math.max(3,Math.round(Hmax/res));
+  const Hmax=roofMax(r); /* toiture : nz couvre le faîtage */
+  const nx=Math.max(4,Math.ceil(bb.x1/res)),ny=Math.max(4,Math.ceil(bb.y1/res)),nz=Math.max(3,Math.ceil(Hmax/res));
   G.nx=nx;G.ny=ny;G.nz=nz;G.res=res;G.N=nx*ny*nz;G.Hmax=Hmax;
   G.rb=null;G._pdN=null;G._pdF=null;G._projGuess=null; /* caches du solveur invalidés */
   G.poly=poly;G.area=polyArea(poly);G.bbox=bb;
@@ -887,7 +1044,7 @@ function buildGrid(){
   for(let k=0;k<nz;k++)for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
     const c=idx(i,j,k);
     if(!pointInPoly((i+0.5)*res,(j+0.5)*res,poly)){G.solid[c]=1;G.wall[c]=1;continue;}
-    if(r.toit&&r.toit!=='plat'&&(k+0.5)*res>zToit((i+0.5)*res,(j+0.5)*res,r)){G.solid[c]=1;G.wall[c]=1;} /* toiture */
+    if((k+0.5)*res>zToit((i+0.5)*res,(j+0.5)*res,r)){G.solid[c]=1;G.wall[c]=1;} /* toiture */
   }
   for(const m of state.mobilier){
     const i0=Math.max(0,Math.floor(m.x/res)),i1=Math.min(nx-1,Math.floor((m.x+m.L)/res));
@@ -942,7 +1099,7 @@ function buildWindowData(){
         if(cells.indexOf(c)<0)cells.push(c);
       }
     }
-    G.windows.push({w:w,cells:cells,edge:k,qEff:((w.q||0)>0?(w.q||0):((w.q4pa||0)>0?(w.q4pa||0)*(w.larg||0)*(w.haut||0)*Math.pow(Math.max(4,(state.sim.dPInf==null?20:state.sim.dPInf))/4,2/3):0))});
+    G.windows.push({w:w,cells:cells,edge:k,qEff:windowQEff(w,state.sim)});
   }
 }
 function spreadCells(p,b){
@@ -1026,10 +1183,8 @@ function computeSources(){
     if(q>0&&wd.cells.length)wd.cells.forEach(c=>{G.S[c]+=q/wd.cells.length/vol;G.dirMask[c]=1;G.dirValT[c]=Text;});
   }
   G.Qtot=Qtot;G.Qinf=Qinf;G.volRoom=(G.area!=null?G.area:polyArea(polyOf(r)))*r.H;
-  /* toiture inclinée : volume réel = somme des cellules fluides (la pente réduit le volume sous toiture) */
-  if(r.toit&&r.toit!=='plat'){let v=0;for(let c=0;c<G.N;c++)if(!G.solid[c])v+=G.res*G.res*G.res;G.volRoom=v;}
-  /* toiture inclinée : volume réel = somme des cellules fluides (la pente réduit le volume sous toiture) */
-  if(r.toit&&r.toit!=='plat'){let v=0;for(let c=0;c<G.N;c++)if(!G.solid[c])v+=G.res*G.res*G.res;G.volRoom=v;}
+  /* toiture inclinée : volume réel = somme des cellules sous toiture, mobilier inclus comme pour une pièce plate */
+  if(r.toit&&r.toit!=='plat'){let v=0;for(let c=0;c<G.N;c++)if(!G.wall[c])v+=G.res*G.res*G.res;G.volRoom=v;}
   G.tauN=G.volRoom/Math.max(Qout,1e-9);
   G.ACH=3600/G.tauN;
 }
@@ -1092,11 +1247,20 @@ function poissonData(useFaces){
   G[key]={red:build(rb.red),black:build(rb.black)};
   return G[key];
 }
+function recordConvergence(it,res,converged,reason){
+  G.lastConv={stage:convStage,it:it,res:res,converged:converged};
+  if(!converged){
+    G.convergenceIssues=(G.convergenceIssues||0)+1;
+    if(!G.preview){if(!G.warn)G.warn=[];G.warn.push(convStage+' : '+reason+' ; résidu '+(Number.isFinite(res)?res.toExponential(1):String(res))+'. Résultat non validé.');}
+  }
+  return G.lastConv;
+}
 function solvePoissonField(rhs,useFaces,maxIt,tol,p0){
   if(G._gpu){
     try{return G._gpu.poisson(rhs,useFaces,maxIt,tol,p0);}
     catch(e){G._gpuMsg=(G._gpuMsg?G._gpuMsg+' ; ':'')+String(e.message||e);G._gpu=null;return solvePoissonField(rhs,useFaces,maxIt,tol,p0);}
   }
+  G.lastConv=null;
   const p=p0?Float64Array.from(p0):new Float64Array(G.N);
   const PD=poissonData(useFaces);
   const rb=rbLists();
@@ -1118,15 +1282,15 @@ function solvePoissonField(rhs,useFaces,maxIt,tol,p0){
       p[c]+=(pn-p[c])*om;
     }
   };
-  let rmaxPrev=Infinity,worse=0;
+  let rmaxPrev=Infinity,worse=0,rmax=Infinity,lastIt=0,converged=false,reason='maximum d’itérations ('+maxIt+')';
   for(let it=0;it<maxIt;it++){
-    sweep(PD.red);sweep(PD.black);
+    lastIt=it+1;sweep(PD.red);sweep(PD.black);
     if(it%100===99){
       /* Neumann pur : retrait de la moyenne à chaque contrôle de résidu (drift négligeable entre deux) */
       let m=0,n=0;
       for(let c=0;c<G.N;c++)if(!G.solid[c]){m+=p[c];n++;}
       if(n>0){m/=n;for(let c=0;c<G.N;c++)if(!G.solid[c])p[c]-=m;}
-      let rmax=0;
+      rmax=0;
       for(const [i,j,k] of rb.red){const rr=Math.abs(lapRes(p,rhs,i,j,k,useFaces));if(rr>rmax)rmax=rr;}
       for(const [i,j,k] of rb.black){const rr=Math.abs(lapRes(p,rhs,i,j,k,useFaces));if(rr>rmax)rmax=rr;}
       if(G._pf)postP(G._pf[0]+(G._pf[1]-G._pf[0])*Math.min(1,(it+1)/G._pf[2]),G._pfM||convStage,{it:it+1,maxIt:maxIt,res:rmax,tol:tol,f1:G._pf[1]});
@@ -1134,10 +1298,12 @@ function solvePoissonField(rhs,useFaces,maxIt,tol,p0){
       /* stagnation : inutile de poursuivre jusqu'au plafond maxIt (calcul purement perdu) */
       if(rmax>rmaxPrev)worse++;else worse=0;
       rmaxPrev=rmax;
-      if(rmax<tol)break;
-      if(worse>=5&&it>500)break;
+      if(rmax<tol){converged=true;break;}
+      if(!Number.isFinite(rmax)){reason='résidu non fini';break;}
+      if(worse>=5&&it>500){reason='stagnation du résidu';break;}
     }
   }
+  recordConvergence(lastIt,rmax,converged,reason);
   return p;
 }
 function vFromPhi(phi){
@@ -1172,7 +1338,7 @@ function addJets(){
     const dim=b.type==='rond'?b.dim:(isSlot?(b.dim2||0.02):b.dim);
     const sCore=sCoreOf(b,v0),spread=0.10,step=res/2; /* noyau calibré sur la portée fabricant si renseignée */
     const bb=bboxOf(polyOf(r));
-    const maxS=Math.hypot(bb.x1-bb.x0,bb.y1-bb.y0,r.H)+2*res;
+    const maxS=Math.hypot(bb.x1-bb.x0,bb.y1-bb.y0,roofMax(r))+2*res;
     // Détection paroi Coanda : bords du polygone (normale sortante) + sol/plafond
     const p0=s.p;
     const poly=polyOf(r);
@@ -1225,7 +1391,7 @@ function addJets(){
           /* col = normale de la surface orientée vers la PIÈCE (opposée à la direction du vol) */
           if(nxt[0]<bb.x0||nxt[0]>bb.x1)col=[(dirv[0]>0?-1:1),0,0];
           else if(nxt[1]<bb.y0||nxt[1]>bb.y1)col=[0,(dirv[1]>0?-1:1),0];
-          else if(nxt[2]<0||nxt[2]>r.H)col=[0,0,(dirv[2]>0?-1:1)];
+          else if(nxt[2]<0||nxt[2]>zToit(nxt[0],nxt[1],r))col=[0,0,(dirv[2]>0?-1:1)];
           else{
             const ci2=clamp(Math.floor(nxt[0]/res),0,nx-1),cj2=clamp(Math.floor(nxt[1]/res),0,ny-1),ck2=clamp(Math.floor(nxt[2]/res),0,nz-1);
             if(G.solid[idx(ci2,cj2,ck2)]){
@@ -1390,6 +1556,11 @@ function distParoi(){
       if(nd<d[n]){d[n]=nd;if(!inq[n]){inq[n]=1;q.push(n);}}
     }
   }
+  for(let k=0;k<nz;k++)for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+    const c=idx(i,j,k);if(G.solid[c])continue;
+    const boundary=res*(Math.min(i,j,k,nx-1-i,ny-1-j,nz-1-k)+0.5);
+    d[c]=Math.min(Math.max(0,d[c]-res/2),boundary);
+  }
   G.dist=d;
 }
 function computeNuT(){
@@ -1409,6 +1580,7 @@ function solveTransport(mode,maxIt,tol,p0){
     try{return G._gpu.transport(mode,maxIt,tol,p0);}
     catch(e){G._gpuMsg=(G._gpuMsg?G._gpuMsg+' ; ':'')+String(e.message||e);G._gpu=null;return solveTransport(mode,maxIt,tol,p0);}
   }
+  G.lastConv=null;
   const {nx,ny,nz}=G,res=G.res;
   const dir=G.dirMask,ext=G.extMask,D=G.nuT;
   const isT=mode==='T';
@@ -1424,9 +1596,9 @@ function solveTransport(mode,maxIt,tol,p0){
      fine (plafond maxIt, calcul purement perdu). */
   const tolEff=isT?1e-4:1e-3;
   const rb=rbLists();
-  let okCount=0,prevD=Infinity,omT=1.25,stall=0;
+  let okCount=0,prevD=Infinity,omT=1.25,stall=0,dmax=Infinity,lastIt=0,converged=false,reason='maximum d’itérations ('+maxIt+')';
   for(let it=0;it<maxIt;it++){
-    let dmax=0;
+    lastIt=it+1;dmax=0;
     for(const [i,j,k] of rb.red){
       const c=idx(i,j,k);
       if(dir[c])continue;
@@ -1447,11 +1619,13 @@ function solveTransport(mode,maxIt,tol,p0){
       /* stagnation : inutile de poursuivre jusqu'au plafond maxIt (calcul purement perdu) */
       if(dmax>prevD)stall++;else stall=0;
       prevD=dmax;
-      if(dmax<tolEff){if(++okCount>=3)break;}
+      if(dmax<tolEff){if(++okCount>=3){converged=true;break;}}
       else okCount=0;
-      if(stall>=6&&it>2000)break;
+      if(!Number.isFinite(dmax)){reason='résidu non fini';break;}
+      if(stall>=6&&it>2000){reason='stagnation du résidu';break;}
     }
   }
+  recordConvergence(lastIt,dmax,converged,reason);
   return a;
 }
 function transportStep(a,c,i,j,k,res,dir,ext,D,isT,hWall,rhocp,omT){
@@ -1508,6 +1682,7 @@ function buildHeatSources(){
       const x=(i+0.5)*res,y=(j+0.5)*res,z=(k+0.5)*res,pad=1.01*res;
       if(x>m.x-pad&&x<m.x+m.L+pad&&y>m.y-pad&&y<m.y+m.l+pad&&z>m.z-pad&&z<m.z+m.H+pad)cells.push(c);
     }
+    if(!cells.length){G.warn.push('Charge thermique de « '+(m.nom||'élément')+' » non appliquée : aucune cellule fluide au contact.');continue;}
     cells.forEach(c=>{G.qHeat[c]+=pW/cells.length;});
   }
 }
@@ -1576,6 +1751,7 @@ function addBuoyancy(temp){
 function checkConnectivity(){
   const seen=new Uint8Array(G.N),q=[];
   for(const s of G.supplyCells)for(const c of s.cells)if(!G.solid[c]&&!seen[c]){seen[c]=1;q.push(c);}
+  for(const w of G.windows||[])if((w.qEff||0)>0)for(const c of w.cells)if(!G.solid[c]&&!seen[c]){seen[c]=1;q.push(c);}
   let head=0;
   while(head<q.length){
     const c=q[head++];
@@ -1616,7 +1792,7 @@ function computeResults(){
     depInf=(G.Qinf||0)*1206*(r.Tamb-Text);
   }
   let qAge=0,qTot=0;
-  for(const e of G.extractCells)for(const c of e.cells){const q=Math.abs(G.S[c])*res*res*res;qAge+=q*sim.age[c];qTot+=q;}
+  for(const e of G.extractCells){const q=e.q/Math.max(1,e.cells.length);for(const c of e.cells){qAge+=q*sim.age[c];qTot+=q;}}
   let qInt=0;if(G.qHeat)for(let c=0;c<G.N;c++)qInt+=G.qHeat[c];
   sim.res={
     tauN:G.tauN,ACH:G.ACH,ageMoy:ageMoy,ERE:G.tauN/Math.max(ageMoy,1e-9),
@@ -1710,7 +1886,7 @@ function buildStreamlines(){
   }
 }
 /* --- Orchestration --- */
-let solving=false,paused=false,stopFlag=false,_worker=null;
+let solving=false,paused=false,stopFlag=false,_worker=null,_rejectWorker=null,_solveToken=0;
 let _solveT0=0,_progHist=[];
 
 /* Construit le code du Web Worker inline (Blob) à partir des fonctions du moteur
@@ -1833,6 +2009,7 @@ function gpuSetup(){
   };
   /* --- Poisson : miroir exact de solvePoissonField (rouge/noir SOR, résidu relu côté CPU) --- */
   const poisson=(rhs,useFaces,maxIt,tol,p0)=>{
+    G.lastConv=null;
     const t=ensureGrid();
     const PD=poissonData(useFaces);
     const dat=new Float32Array(t.W*t.Hh*4);
@@ -1860,10 +2037,10 @@ function gpuSetup(){
     };
     const rb=rbLists();
     const p64=new Float64Array(G.N);
-    let rmaxPrev=Infinity,worse=0;
+    let rmaxPrev=Infinity,worse=0,rmax=Infinity,lastIt=0,converged=false;
     const t0=performance.now();
     for(let it=0;it<maxIt;it++){
-      pass(0);pass(1);
+      lastIt=it+1;pass(0);pass(1);
       if(it%100===99){
         if(it===199){ /* garde-fou relatif : on ne replie sur CPU que si le GPU projeté est > 2x plus lent que le CPU estimé (~25 ns/cellule/it en JS) */
           const el=performance.now()-t0;
@@ -1876,7 +2053,7 @@ function gpuSetup(){
         for(let c=0;c<G.N;c++)if(!G.solid[c]){m+=T.buf[4*c];n2++;}
         if(n2>0){m/=n2;for(let c=0;c<G.N;c++)if(!G.solid[c])T.buf[4*c]-=m;upl(T.p[cur],t.W,t.Hh,T.buf);upl(T.p[1-cur],t.W,t.Hh,T.buf);}
         for(let c=0;c<G.N;c++)p64[c]=T.buf[4*c];
-        let rmax=0;
+        rmax=0;
         for(const tri of rb.red){const rr=Math.abs(lapRes(p64,rhs,tri[0],tri[1],tri[2],useFaces));if(rr>rmax)rmax=rr;}
         for(const tri of rb.black){const rr=Math.abs(lapRes(p64,rhs,tri[0],tri[1],tri[2],useFaces));if(rr>rmax)rmax=rr;}
         if(!isFinite(rmax))throw new Error('résidu illisible');
@@ -1885,19 +2062,21 @@ function gpuSetup(){
         if(rmax>rmaxPrev)worse++;else worse=0;
         rmaxPrev=rmax;
         if(worse>=3&&it>300)throw new Error('le résidu ne décroît pas (GPU défaillant)');
-        if(rmax<tolG)break;
+        if(rmax<tolG){converged=true;break;}
       }
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER,T.pf[cur]);
     gl.readPixels(0,0,t.W,t.Hh,gl.RGBA,gl.FLOAT,T.buf);
     const out=new Float32Array(G.N);
     for(let c=0;c<G.N;c++)out[c]=T.buf[4*c];
+    recordConvergence(lastIt,rmax,converged,'maximum d’itérations ('+maxIt+')');
     return out;
   };
   /* --- Transport âge/T : miroir exact de solveTransport (rouge/noir SOR adaptatif,
          convergence testée par un passage CPU supplémentaire sur le champ relu —
          même critère dmax<tol que le chemin CPU) --- */
   const transport=(mode,maxIt,tol,p0)=>{
+    G.lastConv=null;
     const t=ensureGrid();
     const isT=mode==='T';
     const sd=new Float32Array(t.W*t.Hh*4);
@@ -1905,7 +2084,7 @@ function gpuSetup(){
     const ax4=new Float32Array(t.W*t.Hh*4);
     const res=G.res,rhocp=1206;
     const hWall=((state.sim.hWall==null?2:state.sim.hWall))+(state.sim.rad?5.5:0);
-    const Text=(state.room.Text==null?state.room.Tamb:state.room.Tamb);
+    const Text=(state.room.Text==null?state.room.Tamb:state.room.Text);
     for(let k=0;k<G.nz;k++)for(let j=0;j<G.ny;j++)for(let i=0;i<G.nx;i++){
       const c=idx(i,j,k),q=4*((j+k*G.ny)*G.nx+i);
       sd[q]=G.S[c];sd[q+1]=G.dirValT?G.dirValT[c]:0;sd[q+2]=G.nuT?G.nuT[c]:0;sd[q+3]=G.dist?G.dist[c]:0;
@@ -1943,7 +2122,7 @@ function gpuSetup(){
     gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,T.fy);
     gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,T.fz);
     gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D,T.aux);
-    let omT=1.25,prevD=Infinity,okCount=0,cur=0,out=null;
+    let omT=1.25,prevD=Infinity,okCount=0,cur=0,out=null,dmax=Infinity,lastIt=0,converged=false;
     const pass=(color)=>{
       gl.bindFramebuffer(gl.FRAMEBUFFER,T.af[1-cur]);
       gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,T.a[cur]);
@@ -1955,14 +2134,14 @@ function gpuSetup(){
       cur=1-cur;
     };
     for(let it=0;it<maxIt;it++){
-      pass(0);pass(1);
+      lastIt=it+1;pass(0);pass(1);
       if(it%200===199){
         if(gl.getError()!==gl.NO_ERROR)throw new Error('erreur GL en cours de résolution');
         gl.bindFramebuffer(gl.FRAMEBUFFER,T.af[cur]);
         gl.readPixels(0,0,t.W,t.Hh,gl.RGBA,gl.FLOAT,T.buf);
         const a64=new Float64Array(G.N);
         for(let c=0;c<G.N;c++)a64[c]=T.buf[4*c];
-        let dmax=0;
+        dmax=0;
         for(const tri of rb.red){const c=idx(tri[0],tri[1],tri[2]);if(G.dirMask[c])continue;dmax=Math.max(dmax,transportStep(a64,c,tri[0],tri[1],tri[2],res,G.dirMask,G.extMask,G.nuT,isT,hWall,rhocp,omT));}
         for(const tri of rb.black){const c=idx(tri[0],tri[1],tri[2]);if(G.dirMask[c])continue;dmax=Math.max(dmax,transportStep(a64,c,tri[0],tri[1],tri[2],res,G.dirMask,G.extMask,G.nuT,isT,hWall,rhocp,omT));}
         if(!isFinite(dmax))throw new Error('champ illisible');
@@ -1971,7 +2150,7 @@ function gpuSetup(){
         if(dmax<prevD*0.98)omT=Math.min(1.7,omT+0.08);
         else if(dmax>prevD)omT=Math.max(1.0,omT-0.35);
         prevD=dmax;
-        if(dmax<tolEff){if(++okCount>=3){out=new Float32Array(G.N);for(let c=0;c<G.N;c++)out[c]=a64[c];break;}}
+        if(dmax<tolEff){if(++okCount>=3){converged=true;out=new Float32Array(G.N);for(let c=0;c<G.N;c++)out[c]=a64[c];break;}}
         else okCount=0;
         /* on poursuit depuis le champ relu+passé (le passage CPU l'a fait avancer) */
         for(let c=0;c<G.N;c++)T.buf[4*c]=a64[c];
@@ -1984,6 +2163,7 @@ function gpuSetup(){
       out=new Float32Array(G.N);
       for(let c=0;c<G.N;c++)out[c]=T.buf[4*c];
     }
+    recordConvergence(lastIt,dmax,converged,'maximum d’itérations ('+maxIt+')');
     return out;
   };
   return {poisson:poisson,transport:transport};
@@ -1991,12 +2171,12 @@ function gpuSetup(){
 
 function buildWorkerCode(){
   const fns=[
-    mulberry32,clamp,fmt,esc,zToit,postP,
+    mulberry32,clamp,fmt,esc,finiteNumber,zToit,roofMax,postP,
     polyOf,polySignedArea,ensureCCW,polyArea,bboxOf,pointInPoly,edgeOf,nearestOnPoly,
-    effAire,v0Of,v0Eff,sCoreOf,dirVec,posOf,slotAxes,dirOf,
+    windowQEff,validationErrors,effAire,v0Of,v0Eff,sCoreOf,dirVec,posOf,slotAxes,dirOf,
     idx,fxi,fyi,fzi,
     buildGrid,buildWindowData,spreadCells,nearestFluid,computeSources,buildHeatSources,
-    gsPoisson,lapRes,rbLists,poissonData,solvePoissonField,vFromPhi,gpuSetup,
+    recordConvergence,gsPoisson,lapRes,rbLists,poissonData,solvePoissonField,vFromPhi,gpuSetup,
     addWakes,
     addJets,divOfFaces,project,cellVel,distParoi,computeNuT,
     solveTransport,transportStep,addBuoyancy,checkConnectivity,
@@ -2017,17 +2197,18 @@ function buildWorkerCode(){
     +'    state=d.state;\n'
     +'    RNG=mulberry32((state.sim.seed|0)||42);\n'
     +'    const simP=state.sim;\n'
-    +'    const fast=d.cmd==="preview";\n'
+    +'    const fast=d.cmd==="preview";G.preview=fast;G.convergenceIssues=0;\n'
+    +'    const configErrors=validationErrors(state);if(configErrors.length)throw new Error(configErrors.join(" "));\n'
     +'    const maxIt1=fast?1500:simP.maxIt,tol1=fast?3e-4:1e-7;\n'
     +'    const checkPause=async()=>{while(paused&&!stopFlag){await new Promise(r=>setTimeout(r,120));}if(stopFlag)throw new Error("Résolution interrompue.");};\n'
     +'    const convLines=[];\n'
-    +'    const stage=(label,fn,f0,f1,itExp)=>{convStage=label;if(f0!=null){G._pf=[f0,f1,itExp||2000];G._pfM=label+"…";}fn();G._pf=null;if(G.lastConv)convLines.push(label+" : "+G.lastConv.it+" it, résidu "+G.lastConv.res.toExponential(1));};\n'
+    +'    const stage=(label,fn,f0,f1,itExp)=>{convStage=label;G.lastConv=null;if(f0!=null){G._pf=[f0,f1,itExp||2000];G._pfM=label+"…";}fn();G._pf=null;if(G.lastConv)convLines.push(label+" : "+G.lastConv.it+" it, résidu "+(Number.isFinite(G.lastConv.res)?G.lastConv.res.toExponential(1):String(G.lastConv.res))+(G.lastConv.converged?"":" — NON CONVERGÉ"));};\n'
     +'    /* Poids calibrés sur les itérations réellement nécessaires (grille 24×16×17 : potentiel 1700 it, projection 2200, âge 14400, température 4400) — évite une ETA qui grimpe puis chute */\n'
     /* kC : les itérations de convergence croissent en (h0/h)^2, i.e. kN^(2/3) en nb de cellules
        — le scaling linéaire kN plafonnait la barre très tôt sur les grilles fines. */
-    +'    const kC=Math.pow(G.N/6528,2/3);\n'
     +'    post({type:"progress",f:0.02,msg:"Construction de la grille…"});\n'
-    +'    buildGrid();buildWindowData();computeSources();buildHeatSources();\n'
+    +'    buildGrid();if(!G.solid.some(v=>!v))throw new Error("La grille ne contient aucune cellule fluide.");buildWindowData();computeSources();buildHeatSources();\n'
+    +'    const kC=Math.pow(G.N/6528,2/3);\n'
     +'    try{G._gpu=gpuSetup();convLines.push("Accélération GPU (WebGL2) active pour les solveurs itératifs.");}catch(e){convLines.push("Calcul sur CPU (GPU indisponible : "+String(e.message||e)+").");}\n'
     +'    await checkPause();post({type:"progress",f:0.02,msg:"Champ potentiel (Poisson)… — grille : "+(G.N>=10000?(Math.round(G.N/1000)+" 000"):G.N)+" cellules"});\n'
     +'    let phi;stage("potentiel",()=>{phi=solvePoissonField(G.S,false,maxIt1,tol1);},0.02,0.06,2000*kC);\n'
@@ -2053,17 +2234,18 @@ function buildWorkerCode(){
     +'      await checkPause();stage("âge "+p,()=>{ageN=solveTransport("age",maxIt1,tol1,ageN);},f0p+0.08*dP,f0p+0.78*dP,17000*kC);\n'
     +'      stage("température "+p,()=>{tempN=solveTransport("T",maxIt1,tol1,tempN);},f0p+0.78*dP,f0p+dP,5200*kC);\n'
     +'    }\n'
-    +'    sim={age:ageN,temp:tempN,streams:[],conv:convLines.slice(),warn:(G.warn||[]).slice()};\n'
+    +'    for(let c=0;c<G.N;c++)if(!G.solid[c]&&(!Number.isFinite(ageN[c])||!Number.isFinite(tempN[c])||!Number.isFinite(G.vc[3*c])||!Number.isFinite(G.vc[3*c+1])||!Number.isFinite(G.vc[3*c+2])))throw new Error("Champ non fini à la cellule "+c+" : calcul interrompu.");\n'
+    +'    sim={age:ageN,temp:tempN,streams:[],conv:convLines.slice(),warn:(G.warn||[]).slice(),converged:false,stale:false,preview:fast};\n'
     +'    if(G._gpuMsg)sim.warn.push("GPU : "+G._gpuMsg+" — calcul terminé sur CPU (résultat complet).");\n'
-    +'    computeResults();\n'
+    +'    computeResults();sim.converged=(G.convergenceIssues||0)===0;sim.res.converged=sim.converged;\n'
     +'    buildStreamlines();\n'
     +'    sim.connected=checkConnectivity();\n'
-    +'    if(!sim.connected)sim.warn.push("ATTENTION : aucun chemin d’air des soufflages vers les reprises (volume scindé ?) — le résultat n’est pas physique.");\n'
+    +'    if(!sim.connected)sim.warn.push("ATTENTION : aucun chemin d’air des entrées vers les reprises (volume scindé ?) — le résultat n’est pas physique.");\n'
     +'    post({type:"progress",f:1,msg:"Terminé."});\n'
     +'    post({type:"done",preview:fast,seq:d.seq,\n'
-    +'      G:{nx:G.nx,ny:G.ny,nz:G.nz,res:G.res,N:G.N,tauN:G.tauN,ACH:G.ACH,volRoom:G.volRoom,Qtot:G.Qtot,\n'
+    +'      G:{nx:G.nx,ny:G.ny,nz:G.nz,res:G.res,N:G.N,tauN:G.tauN,ACH:G.ACH,volRoom:G.volRoom,Qtot:G.Qtot,Qinf:G.Qinf,\n'
     +'         solid:G.solid,wall:G.wall,S:G.S,vc:G.vc,dirMask:G.dirMask,extMask:G.extMask},\n'
-    +'      sim:{age:sim.age,temp:sim.temp,res:sim.res,streams:sim.streams,conv:sim.conv,warn:sim.warn,connected:sim.connected}\n'
+    +'      sim:{age:sim.age,temp:sim.temp,res:sim.res,streams:sim.streams,conv:sim.conv,warn:sim.warn,connected:sim.connected,converged:sim.converged,stale:sim.stale,preview:sim.preview}\n'
     +'    });\n'
     +'  }catch(err){\n'
     +'    post({type:"error",message:err.message||String(err),seq:d.seq});\n'
@@ -2071,27 +2253,63 @@ function buildWorkerCode(){
     +'};\n';
 }
 
-function setP(f,t){$('#progressBar>div').style.width=Math.round(f*100)+'%';$('#progress').textContent=t;}
+function setP(f,t){const p=Number.isFinite(f)?clamp(f,0,1):0;$('#progressBar>div').style.width=Math.round(p*100)+'%';$('#progress').textContent=t;}
 /* Badge d'état du moteur de calcul (GPU WebGL2 vs CPU) à partir des lignes de convergence */
-function updateGpuBadge(conv){
+function updateGpuBadge(conv,warn){
   const el=$('#gpuBadge');if(!el)return;
-  const t=(conv||[]).join(' ');
-  if(/Acc\u00e9l\u00e9ration GPU/.test(t)){el.textContent='\u25a0 GPU WebGL2 actif';el.style.color='#34d399';}
-  else if(/GPU indisponible|GPU :/.test(t)){el.textContent='\u25a0 Calcul CPU (GPU indisponible)';el.style.color='#fbbf24';}
+  const t=(conv||[]).join(' '),w=(warn||[]).join(' ');
+  if(/GPU :/.test(w)){el.textContent='\u25a0 Calcul CPU (repli GPU)';el.style.color='#fbbf24';}
+  else if(/Acc\u00e9l\u00e9ration GPU/.test(t)){el.textContent='\u25a0 GPU WebGL2 actif';el.style.color='#34d399';}
+  else if(/GPU indisponible/.test(t)){el.textContent='\u25a0 Calcul CPU (GPU indisponible)';el.style.color='#fbbf24';}
   else{el.textContent='';el.style.color='';}
 }
-/* Lance le worker sur UNE pièce et renvoie {G, sim} — ne touche pas à l'état global */
+function exportBlockReason(s,diagnostic){
+  if(!s||!s.res)return 'Aucun résultat résolu n’est disponible.';
+  if(s.preview)return 'Un aperçu rapide approximatif est affiché — lancez « Résoudre le champ permanent » avant d’exporter.';
+  if(s.stale)return 'Le résultat est périmé — relancez la résolution avant d’exporter.';
+  if(!diagnostic&&s.converged===false)return 'Le résultat est non convergé — relancez la résolution avant d’exporter les champs.';
+  if(!diagnostic&&s.connected===false)return 'Les entrées et les reprises ne sont pas connectées — le champ n’est pas exploitable.';
+  if(!s.age)return 'Les champs 3D de ce run ne sont pas disponibles.';
+  return '';
+}
+function updateExportButtons(){
+  $('#btnRapport').disabled=!!exportBlockReason(sim,true);
+  const disabled=!!exportBlockReason(sim,false);
+  $('#btnPng').disabled=disabled;$('#btnCsv').disabled=disabled;
+}
+function projectedETA(hist,d,elapsed){
+  let eta=null;
+  if(d.it!=null&&d.res>0&&d.tol>0&&hist.length>=2){
+    const a=hist[0],b=hist[hist.length-1],dIt=b.it-a.it;
+    if(dIt>0&&a.res>0){
+      const dtIt=(b.t-a.t)/dIt;
+      if(b.res<=d.tol)eta=0;
+      else{
+        const rho=Math.pow(b.res/a.res,1/dIt);
+        const itRem=b.res<a.res&&rho>0&&rho<1?Math.ceil(Math.log(d.tol/b.res)/Math.log(rho)):Math.max(0,d.maxIt-b.it);
+        eta=Math.max(0,itRem)*dtIt;
+      }
+    }
+  }
+  if(eta==null||!Number.isFinite(eta))eta=elapsed*(1-d.f)/Math.max(0.03,d.f);
+  return eta;
+}
 function solvePiece(piece){
-  _solveT0=performance.now();
+  _solveT0=performance.now();_progHist=[];
   return new Promise((resolve,reject)=>{
     const code=buildWorkerCode();
     const blob=new Blob([code],{type:'application/javascript'});
     const url=URL.createObjectURL(blob);
-    _worker=new Worker(url);
+    let worker=null,settled=false;
+    const finish=(fn,value)=>{if(settled)return;settled=true;if(_rejectWorker===cancel)_rejectWorker=null;fn(value);};
+    const cancel=()=>{if(worker)worker.terminate();if(_worker===worker)_worker=null;finish(reject,new Error('Résolution interrompue.'));};
+    try{worker=new Worker(url);}catch(e){URL.revokeObjectURL(url);finish(reject,e);return;}
+    _worker=worker;_rejectWorker=cancel;
     URL.revokeObjectURL(url);
-    _worker.onmessage=(e)=>{
+    worker.onmessage=(e)=>{
       const d=e.data;
       if(d.type==='progress'){
+        if(_worker!==worker)return;
         let t=d.msg;
         const now=performance.now();
         if(d.it!=null){
@@ -2099,96 +2317,94 @@ function solvePiece(piece){
           _progHist.push({t:now/1000,it:d.it,res:d.res});
           if(_progHist.length>6)_progHist.shift();
         }
-        if(d.f>0.02&&d.f<1&&_solveT0){
+        if(Number.isFinite(d.f)&&d.f>0.02&&d.f<1&&_solveT0){
           const el=(now-_solveT0)/1000;
-          let eta=null;
-          if(d.it!=null&&d.res>0&&d.tol>0&&_progHist.length>=2){
-            const a=_progHist[0],b=_progHist[_progHist.length-1];
-            const dIt=b.it-a.it;
-            if(dIt>0){
-              const dtIt=(b.t-a.t)/1000/dIt;
-              if(b.res<=d.tol)eta=0;
-              else{
-                const rho=Math.pow(b.res/a.res,1/dIt);
-                const itRem=(rho<0.9999&&b.res>a.res)?Math.ceil(Math.log(d.tol/b.res)/Math.log(rho)):(d.maxIt-b.it);
-                eta=Math.max(0,itRem)*dtIt;
-              }
-            }
-          }
-          if(eta==null)eta=el*(1-d.f)/Math.max(0.03,d.f);
-          else if(d.f1!=null&&d.f1<1)eta+=el*(1-d.f1)/d.f1;
+          let eta=projectedETA(_progHist,d,el);
+          if(d.f1!=null&&d.f1<1)eta+=el*(1-d.f1)/d.f1;
           if(el>2)t+=' — reste ≈ '+(eta<90?Math.max(3,Math.round(eta))+' s':fmt(eta/60,0)+' min');
           if(d.it!=null)t+=' (it '+fmt(d.it,0)+')';
         }
         setP(d.f,t);
       }
-      else if(d.type==='done'){const w=_worker;_worker=null;w.terminate();resolve(d);}
-      else if(d.type==='error'){const w=_worker;_worker=null;w.terminate();reject(new Error(d.message));}
+      else if(d.type==='done'){worker.terminate();if(_worker===worker)_worker=null;finish(resolve,d);}
+      else if(d.type==='error'){worker.terminate();if(_worker===worker)_worker=null;finish(reject,new Error(d.message));}
     };
-    _worker.onerror=(e)=>{const w=_worker;_worker=null;w.terminate();reject(new Error(e.message||'Erreur Worker'));};
-    _worker.postMessage({cmd:'solve',state:JSON.parse(JSON.stringify(piece))});
+    worker.onerror=(e)=>{worker.terminate();if(_worker===worker)_worker=null;finish(reject,new Error(e.message||'Erreur Worker'));};
+    worker.postMessage({cmd:'solve',state:JSON.parse(JSON.stringify(piece))});
   });
 }
+function cancelActiveSolve(){
+  _solveToken++;stopFlag=true;solving=false;paused=false;
+  const cancel=_rejectWorker;_rejectWorker=null;
+  if(cancel)cancel();else if(_worker){_worker.terminate();_worker=null;}
+}
 function finSolveUI(){
-  if(_worker){_worker.terminate();_worker=null;}
   solving=false;paused=false;
   $('#btnLancer').disabled=false;$('#btnTout').disabled=false;$('#btnPause').disabled=true;$('#btnPause').textContent='Pause';
 }
 async function resoudre(){
   if(solving)return;
-  if(!state.extracts.length){alert('Ajoutez au moins une reprise d’air (extraction) avant de résoudre.');return;}
-  if(state.supplies.reduce((s,b)=>s+(b.q||0),0)<=0){alert('Le débit total de soufflage est nul.');return;}
+  const errors=validationErrors(state);
+  if(errors.length){alert('Configuration invalide :\n- '+errors.join('\n- '));return;}
+  const piece=state,rev=piece._rev||0,token=++_solveToken;
   solving=true;stopFlag=false;paused=false;killPreview();
   $('#btnLancer').disabled=true;$('#btnTout').disabled=true;$('#btnPause').disabled=false;$('#btnPause').textContent='Pause';
   try{
-    const result=await solvePiece(state);
-    Object.assign(G,result.G);
-    sim=result.sim;
-    state._run={G:result.G,sim:result.sim};
-    state._simLite=simLiteOf(state._run);
-    const convLines=sim.conv||[];
-    let msg='Champ permanent résolu (convergé) — résidu de divergence max : '+sim.res.divRes.toExponential(1)+'. Convergence : '+convLines.join(' · ')+'.';
-    if(sim.warn.length)msg+=' Avertissements : '+sim.warn.join(' ');
+    const result=await solvePiece(piece);
+    result.sim.stale=(piece._rev||0)!==rev;
+    piece._run={G:result.G,sim:result.sim};
+    piece._simLite=result.sim.stale?null:simLiteOf(piece._run);
+    if(token!==_solveToken||state!==piece)return;
+    Object.assign(G,result.G);sim=result.sim;
+    const convLines=sim.conv||[],warnings=sim.warn||[];
+    let msg=sim.stale?'⚠ Calcul terminé, mais la configuration a changé pendant le calcul : résultat périmé.':sim.converged===false?'⚠ Calcul terminé SANS CONVERGENCE — ne pas utiliser ce résultat pour une validation.':sim.converged==null?'Calcul terminé — ancien run sans statut de convergence documenté.':'Champ permanent résolu (convergé).';
+    msg+=' Résidu de divergence max : '+sim.res.divRes.toExponential(1)+'. Convergence : '+convLines.join(' · ')+'.';
+    if(warnings.length)msg+=' Avertissements : '+warnings.join(' ');
     setP(1,msg);
-    updateGpuBadge(convLines);
-    ajouterHistorique();
-    $('#btnRapport').disabled=false;$('#btnPng').disabled=false;$('#btnCsv').disabled=false;
+    updateGpuBadge(convLines,warnings);
+    ajouterHistorique();updateExportButtons();
     updateStats();drawHeatmap();render3D();renderPieces();saveLocal();
   }catch(e){
-    if(e.message!=='Résolution interrompue.'){alert('Erreur : '+e.message);console.error(e);}
-    $('#progress').textContent=e.message;
-  }
-  finSolveUI();
+    if(token===_solveToken){
+      if(e.message!=='Résolution interrompue.'){alert('Erreur : '+e.message);console.error(e);}
+      $('#progress').textContent=e.message;
+    }
+  }finally{if(token===_solveToken)finSolveUI();}
 }
-/* Résout toutes les pièces de l'étude, une par une (résultats conservés par pièce) */
 async function resoudreTout(){
   if(solving)return;
+  const token=++_solveToken;
   solving=true;stopFlag=false;paused=false;killPreview();
   $('#btnLancer').disabled=true;$('#btnTout').disabled=true;$('#btnPause').disabled=false;$('#btnPause').textContent='Pause';
   const n=study.pieces.length;
-  let ok=0;
-  for(let i=0;i<n;i++){
-    const p=study.pieces[i];
-    if(!p.extracts.length||p.supplies.reduce((s,b)=>s+(b.q||0),0)<=0){setP(i/n,'Pièce « '+(p.nom||('Pièce '+(i+1)))+' » ignorée (reprise manquante ou débit de soufflage nul).');continue;}
-    setP(i/n,'Résolution de « '+(p.nom||('Pièce '+(i+1)))+' » ('+(i+1)+'/'+n+')…');
-    try{
-      const result=await solvePiece(p);
-      p._run={G:result.G,sim:result.sim};
-      p._simLite=simLiteOf(p._run);
-      ok++;
-    }catch(e){
-      if(e.message==='Résolution interrompue.'){setP(i/n,'Interrompu.');break;}
-      alert('Pièce « '+(p.nom||('Pièce '+(i+1)))+' » : '+e.message);
+  let ok=0,failed=0,nonConv=0;
+  try{
+    for(let i=0;i<n;i++){
+      const p=study.pieces[i],errors=validationErrors(p);
+      if(errors.length){failed++;setP(i/n,'Pièce « '+(p.nom||('Pièce '+(i+1)))+' » ignorée : '+errors[0]);continue;}
+      const rev=p._rev||0;
+      setP(i/n,'Résolution de « '+(p.nom||('Pièce '+(i+1)))+' » ('+(i+1)+'/'+n+')…');
+      try{
+        const result=await solvePiece(p);
+        if(token!==_solveToken)return;
+        result.sim.stale=(p._rev||0)!==rev;
+        p._run={G:result.G,sim:result.sim};
+        p._simLite=result.sim.stale?null:simLiteOf(p._run);
+        if(result.sim.converged===false)nonConv++;
+        ok++;
+      }catch(e){
+        if(token!==_solveToken)return;
+        if(e.message==='Résolution interrompue.')break;
+        failed++;alert('Pièce « '+(p.nom||('Pièce '+(i+1)))+' » : '+e.message);
+      }
+      renderPieces();
     }
-    renderPieces();
-  }
-  setP(1,ok+'/'+n+' pièce'+(n>1?'s':'')+' résolue'+(ok>1?'s':'')+'.');
-  if(state._run&&state._run.sim)updateGpuBadge(state._run.sim.conv);
-  sim=state._run?state._run.sim:null;
-  if(sim)Object.assign(G,state._run.G);else Object.assign(G,{N:0});
-  if(sim&&sim.age){ajouterHistorique();$('#btnRapport').disabled=false;$('#btnPng').disabled=false;$('#btnCsv').disabled=false;}
-  updateStats();drawHeatmap();render3D();renderPieces();saveLocal();
-  finSolveUI();
+    if(token!==_solveToken)return;
+    setP(1,ok+'/'+n+' calcul'+((ok>1)?'s':'')+' terminé'+((ok>1)?'s':'')+' — '+nonConv+' non convergé(s), '+failed+' ignoré(s) ou en erreur.');
+    sim=state._run?state._run.sim:null;
+    if(sim){Object.assign(G,state._run.G);updateGpuBadge(sim.conv,sim.warn);ajouterHistorique();}else Object.assign(G,{N:0});
+    updateExportButtons();updateStats();drawHeatmap();render3D();renderPieces();saveLocal();
+  }finally{if(token===_solveToken)finSolveUI();}
 }
 function pauseReprendre(){
   if(!solving||!_worker)return;
@@ -2209,40 +2425,40 @@ function demandeApercu(){
   else if(!_apTimer)_apTimer=setTimeout(()=>{_apTimer=0;demandeApercu();},470);
 }
 function apercuRapide(){
-  if(solving||!state.extracts.length)return;
+  if(solving||validationErrors(state).length)return;
   killPreview();
   _apSeq++;const seq=_apSeq;
   const code=buildWorkerCode();
   const blob=new Blob([code],{type:'application/javascript'});
   const url=URL.createObjectURL(blob);
-  _previewWorker=new Worker(url);
+  const worker=new Worker(url);_previewWorker=worker;
   URL.revokeObjectURL(url);
-  _previewWorker.onmessage=(e)=>{
+  worker.onmessage=(e)=>{
     const d=e.data;
-    if(d.seq!==_apSeq)return; /* demande périmée (la souris a bougé entre-temps) */
+    if(_previewWorker!==worker||d.seq!==_apSeq)return;
     if(d.type==='done'&&d.preview){
-      killPreview();
+      worker.terminate();_previewWorker=null;_apSeq++;
       Object.assign(G,d.G);
-      sim=d.sim;sim.preview=true;
-      $('#btnRapport').disabled=false;$('#btnPng').disabled=false;$('#btnCsv').disabled=false;
+      sim=d.sim;sim.preview=true;sim.stale=false;
       setP(1,'⚡ Aperçu rapide (approximatif) — relâchez la souris pour lancer la résolution complète.');
-      updateGpuBadge(sim.conv);
+      updateGpuBadge(sim.conv,sim.warn);updateExportButtons();
       updateStats();drawHeatmap();render3D();
+    }else if(d.type==='error'){
+      worker.terminate();_previewWorker=null;
+      setP(0,'Aperçu impossible : '+d.message);
     }
   };
-  _previewWorker.onerror=()=>{_previewWorker=null;};
-  _previewWorker.postMessage({cmd:'preview',seq:seq,state:JSON.parse(JSON.stringify(state))});
+  worker.onerror=()=>{worker.terminate();if(_previewWorker===worker)_previewWorker=null;};
+  worker.postMessage({cmd:'preview',seq:seq,state:JSON.parse(JSON.stringify(state))});
 }
 function reinitUI(){
   $('#btnLancer').disabled=false;$('#btnTout').disabled=false;$('#btnPause').disabled=true;$('#btnPause').textContent='Pause';
-  $('#btnRapport').disabled=!(sim&&sim.age);$('#btnPng').disabled=!(sim&&sim.age);$('#btnCsv').disabled=!(sim&&sim.age);
+  updateExportButtons();
   $('#progressBar>div').style.width=sim?'100%':'0';
-  $('#progress').textContent=sim?'Résultats chargés — cliquez sur « Résoudre le champ permanent » pour relancer un calcul.':'Champ non résolu — cliquez sur « Résoudre le champ permanent ».';
+  $('#progress').textContent=sim?(sim.stale?'⚠ Résultat périmé — relancez la résolution.':sim.converged===false?'⚠ Résultat non convergé — ne pas utiliser pour une validation.':'Résultats chargés — cliquez sur « Résoudre le champ permanent » pour relancer un calcul.'):'Champ non résolu — cliquez sur « Résoudre le champ permanent ».';
 }
 function reinit(){
-  stopFlag=true;
-  if(_worker){_worker.postMessage({cmd:'stop'});_worker.terminate();_worker=null;}
-  solving=false;paused=false;
+  cancelActiveSolve();killPreview();
   sim=null;state._run=null;state._simLite=null;Object.assign(G,{N:0});
   reinitUI();updateStats();drawHeatmap();render3D();renderPieces();saveLocal();
 }
@@ -2256,8 +2472,11 @@ function updateStats(){
     el.innerHTML=['τ nominal (V/Q)','Renouvellement (ACH)','Âge moyen de l’air','ERE','Vol. balayage ≥ 100 %','Vol. zones mortes (âge>2τ)','Vitesse moy. zone occ.','Temp. moy. zone occ.','Âge aux reprises (bilan)','Déperditions fenêtres','Résidu div max'].map(s=>`<div class="stat"><b>—</b><span>${s}</span></div>`).join('');
     return;
   }
-  const R=sim.res,oz=R.oz;
-  el.innerHTML=[
+  const R=sim.res,oz=R.oz,banners=[];
+  if(sim.stale)banners.push('<div class="stat" style="border-color:var(--warn)"><b style="color:var(--warn)">⚠ Résultat périmé</b><span>La configuration a changé : relancez la résolution.</span></div>');
+  if(sim.converged===false)banners.push('<div class="stat" style="border-color:var(--danger)"><b style="color:var(--danger)">⚠ Non convergé</b><span>Ne pas utiliser ce résultat pour une validation.</span></div>');
+  for(const w of sim.warn||[])banners.push('<div class="stat" style="border-color:var(--warn)"><b style="color:var(--warn)">⚠ Avertissement</b><span>'+esc(w)+'</span></div>');
+  el.innerHTML=banners.join('')+[
     [fmt(R.tauN/60,1)+' min','τ nominal (V/Q)'],
     [fmt(R.ACH,1)+' vol/h','Renouvellement (ACH)'],
     [fmt(R.ageMoy/60,1)+' min','Âge moyen de l’air'],
@@ -2420,12 +2639,12 @@ function computeLayout(W,H){
 }
 function trancheK(tranche){
   const res=G.res||state.sim.res;
-  const nz=G.nz||Math.max(3,Math.round(state.room.H/res));
+  const nz=G.nz||Math.max(3,Math.ceil(roofMax(state.room)/res));
   return clamp(Math.floor(tranche/res),0,nz-1);
 }
 function gridDims(){
   const res=G.res||state.sim.res,bb=bboxOf(polyOf(state.room));
-  return{nx:G.nx||Math.max(4,Math.ceil(bb.x1/res)),ny:G.ny||Math.max(4,Math.ceil(bb.y1/res)),nz:G.nz||Math.max(3,Math.round(state.room.H/res)),res:res};
+  return{nx:G.nx||Math.max(4,Math.ceil(bb.x1/res)),ny:G.ny||Math.max(4,Math.ceil(bb.y1/res)),nz:G.nz||Math.max(3,Math.ceil(roofMax(state.room)/res)),res:res};
 }
 /* Champ sur le canvas GPU (WebGL) ; repli CPU (fillRect) si WebGL indisponible */
 function drawField(tranche){
@@ -2588,6 +2807,7 @@ function drawHeatmap(){
 }
 /* PNG = champ GPU + calque 2D composés */
 function telechargerHeatmap(){
+  const reason=exportBlockReason(sim);if(reason){alert(reason);return;}
   const W=960,H=700;
   const out=document.createElement('canvas');out.width=W;out.height=H;
   const ctx=out.getContext('2d');
@@ -2597,21 +2817,23 @@ function telechargerHeatmap(){
   drawOverlay(ctx,W,H,state.sim.tranche,state.sim.grandeur);
   const a=document.createElement('a');a.href=out.toDataURL('image/png');a.download='heatmap-balayage.png';a.click();
 }
-function exporterCSV(){
-  if(!sim||!sim.age)return;
-  if(sim.preview){alert('Un aperçu rapide (approximatif) est affiché — lancez « Résoudre le champ permanent » avant d\'exporter les champs.');return;}
+function buildCSV(){
   const res=G.res,{nx,ny,nz}=G;
   const lines=['x,y,z,age_s,balayage_pct,temp_C,vx,vy,vz,v_ms,solid'];
   for(let k=0;k<nz;k++)for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
     const c=idx(i,j,k);
     const x=((i+0.5)*res).toFixed(3),y=((j+0.5)*res).toFixed(3),z=((k+0.5)*res).toFixed(3);
-    if(G.solid[c]){lines.push(x+','+y+','+z+',,,,,,1');continue;}
+    if(G.solid[c]){lines.push([x,y,z,'','','','','','','','1'].join(','));continue;}
     const age=sim.age[c],bal=age>1e-9?G.tauN/age*100:0;
     const vx=G.vc[3*c],vy=G.vc[3*c+1],vz=G.vc[3*c+2];
     const v=Math.hypot(vx,vy,vz);
     lines.push([x,y,z,age.toFixed(2),bal.toFixed(1),sim.temp[c].toFixed(2),vx.toFixed(4),vy.toFixed(4),vz.toFixed(4),v.toFixed(4),'0'].join(','));
   }
-  const blob=new Blob([lines.join('\n')],{type:'text/csv'});
+  return lines.join('\n');
+}
+function exporterCSV(){
+  const reason=exportBlockReason(sim);if(reason){alert(reason);return;}
+  const blob=new Blob(['\ufeff'+buildCSV()],{type:'text/csv;charset=utf-8'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='champs-3d-balayage.csv';a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),5000);
 }
@@ -2633,7 +2855,7 @@ function draw3DScene(ctx,w,h,camObj,opts){
   opts=opts||{};
   ctx.fillStyle='#0b1220';ctx.fillRect(0,0,w,h);
   const r=state.room,poly=polyOf(r),bb=bboxOf(poly);
-  const cx=(bb.x0+bb.x1)/2,cy=(bb.y0+bb.y1)/2,cz=r.H/2;
+  const cx=(bb.x0+bb.x1)/2,cy=(bb.y0+bb.y1)/2,cz=roofMax(r)/2;
   const k=Math.min(w,h)/(camObj.dist*1.1);
   function P(x,y,z){
     const X=x-cx,Y=y-cy,Z=z-cz;
@@ -2854,9 +3076,9 @@ function render3D(){
   const pane=$('#pane3d'),cv=$('#view3d');
   if(pane.style.display==='none')return;
   const w=pane.clientWidth||600,h=pane.clientHeight||400;
-  const dpr=window.devicePixelRatio||1;
-  cv.width=Math.max(50,w*dpr);cv.height=Math.max(50,h*dpr);
-  cv.style.width=w+'px';cv.style.height=h+'px';
+  const dpr=window.devicePixelRatio||1,pw=Math.max(50,Math.round(w*dpr)),ph=Math.max(50,Math.round(h*dpr));
+  if(cv.width!==pw)cv.width=pw;if(cv.height!==ph)cv.height=ph;
+  if(cv.style.width!==w+'px')cv.style.width=w+'px';if(cv.style.height!==h+'px')cv.style.height=h+'px';
   const ctx=cv.getContext('2d');
   ctx.setTransform(dpr,0,0,dpr,0,0);
   draw3DScene(ctx,w,h,cam,{anim:true});
@@ -2867,7 +3089,7 @@ function render3DIso(canvas){
   const W=canvas.width,H=canvas.height;
   const ctx=canvas.getContext('2d');
   const r=state.room,bb=bboxOf(polyOf(r));
-  const isoCam={yaw:Math.PI/4,pitch:Math.atan(1/Math.SQRT2),dist:Math.max(bb.x1-bb.x0,bb.y1-bb.y0,r.H)*1.9};
+  const isoCam={yaw:Math.PI/4,pitch:Math.atan(1/Math.SQRT2),dist:Math.max(bb.x1-bb.x0,bb.y1-bb.y0,roofMax(r))*1.9};
   draw3DScene(ctx,W,H,isoCam,{anim:false});
   return canvas;
 }
@@ -2884,11 +3106,12 @@ function step3D(t){
   if(demo){
     cam.yaw+=0.004;
     _demoT+=dt*0.5;
-    const H=state.room.H;
+    const H=roofMax(state.room);
     changerTranche(Math.round((0.15+(H-0.3)*(0.5-0.5*Math.cos(_demoT)))*20)/20);
   }
   render3D();
-  const active=demo||!!(sim&&sim.streams&&sim.streams.length&&$('#pane3d').style.display!=='none');
+  const visible=$('#pane3d').style.display!=='none';
+  const active=visible&&(demo||!!(sim&&sim.streams&&sim.streams.length));
   if(active)requestAnimationFrame(step3D);else _animOn=false;
 }
 function toggleDemo(){
@@ -3012,6 +3235,8 @@ function attach2D(){
 }
 /* Indique que la config a changé depuis la dernière résolution (la heat map affichée est périmée) */
 function marquerPerime(){
+  state._rev=(state._rev||0)+1;state._simLite=null;
+  if(sim){sim.stale=true;updateExportButtons();}
   if(sim&&!solving){
     const p=$('#progress');
     if(p&&p.textContent.indexOf('⚠')!==0)p.textContent='⚠ Configuration modifiée depuis la dernière résolution — relancez « Résoudre le champ permanent » pour mettre à jour la heat map.';
@@ -3020,12 +3245,11 @@ function marquerPerime(){
 /* ================= Rapport ================= */
 let rapportHTML='';
 function genererRapport(){
-  if(!sim||!sim.res)return;
-  if(sim.preview){alert('Un aperçu rapide (approximatif) est affiché — lancez « Résoudre le champ permanent » avant de générer le rapport.');return;}
+  const reason=exportBlockReason(sim,true);if(reason){alert(reason);return;}
   const r=state.room,s=state.sim,R=sim.res;
   const poly=polyOf(r),bb=bboxOf(poly),area=polyArea(poly);
   // heat maps : une tranche tous les 0,5 m + la tranche courante si elle n'y est pas
-  const slices=[];for(let z=0.5;z<r.H;z+=0.5)slices.push(Math.round(z*100)/100);
+  const slices=[],maxH=roofMax(r);for(let z=0.5;z<maxH;z+=0.5)slices.push(Math.round(z*100)/100);
   if(slices.indexOf(s.tranche)<0)slices.push(s.tranche);slices.sort((a,b)=>a-b);
   const imgs=slices.map(z=>{
     const cv=document.createElement('canvas');cv.width=720;cv.height=525;
@@ -3042,7 +3266,8 @@ function genererRapport(){
   const recap=study.pieces.length>1?'<h2>Étude multi-pièces — récap des pièces résolues</h2>'+(study.pieces.some(p=>p._simLite&&p._simLite.res)?'<table><tr><th>Pièce</th><th>τN (min)</th><th>ACH</th><th>Âge moy. (min)</th><th>ERE (%)</th><th>Vol. ≥ 100 % (%)</th><th>Zones mortes (%)</th><th>v zone occ. (m/s)</th><th>T zone occ. (°C)</th></tr>'+study.pieces.map(p=>{const R2=p._simLite&&p._simLite.res;if(!R2)return'<tr><td>'+esc(p.nom||'')+'</td><td colspan="8">non résolue</td></tr>';return '<tr><td>'+esc(p.nom||'')+'</td><td>'+fmt(R2.tauN/60,1)+'</td><td>'+fmt(R2.ACH,1)+'</td><td>'+fmt(R2.ageMoy/60,1)+'</td><td>'+fmt(R2.ERE*100,0)+'</td><td>'+fmt(R2.pctOk,0)+'</td><td>'+fmt(R2.pctDead,0)+'</td><td>'+fmt(R2.oz.v,2)+'</td><td>'+fmt(R2.oz.T,1)+'</td></tr>';}).join('')+'</table>':'<p>Une seule pièce résolue.</p>'):'';
   rapportHTML='<!DOCTYPE html><html><head><meta charset="utf-8"><title>Rapport de simulation de balayage</title><style>body{font-family:Arial,sans-serif;font-size:13px;margin:24px;color:#111}h1{font-size:18px}h2{font-size:14px;border-bottom:1px solid #999;margin-top:18px;padding-bottom:3px}table{border-collapse:collapse;margin:8px 0}td,th{border:1px solid #bbb;padding:4px 8px;text-align:left}img{max-width:100%;border:1px solid #999}.kpi{display:flex;gap:12px;flex-wrap:wrap}.kpi div{border:1px solid #bbb;padding:8px 12px;min-width:110px}.kpi b{display:block;font-size:16px}p{line-height:1.5}.sliceGrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}</style></head><body>'
   +'<h1>Rapport de simulation de balayage de ventilation — '+esc(new Date().toLocaleString('fr-FR'))+'</h1>'
-  +'<h2>Pièce active : '+esc(state.nom||('Pièce '+(study.active+1)))+' — conditions</h2><p>Plan : '+(r.poly?'polygone à '+poly.length+' sommets':'rectangle')+' — emprise '+fmt(bb.x1-bb.x0,1)+' × '+fmt(bb.y1-bb.y0,1)+' m — aire '+fmt(area,1)+' m² — hauteur '+r.H+' m (V = '+fmt(area*r.H,1)+' m³) — T ambiante '+r.Tamb+' °C — T de soufflage '+r.Tsouf+' °C — <b>T extérieure '+fmt(r.Text==null?r.Tamb:r.Text,1)+' °C</b> — résolution de grille '+s.res+' m — seed '+s.seed+' — zone d’occupation z ≤ '+s.zocc+' m — vTerm (portée des jets) '+fmt(s.vTerm||0.25,2)+' m/s — échange parois h = '+fmt(s.hWall==null?2:s.hWall,1)+(s.rad?' + 5,5 (rayonnement)':'')+' W/m²K — couplage flottabilité '+clamp(Math.round(s.nCoupl||2),2,8)+' passe(s)'+(s.wake?' — sillage des obstacles activé':' — sillage désactivé')+'.</p>'
+  +'<p><b>Version de l’application :</b> '+esc(appVersionLabel())+'</p>'
+  +'<h2>Pièce active : '+esc(state.nom||('Pièce '+(study.active+1)))+' — conditions</h2><p>Plan : '+(r.poly?'polygone à '+poly.length+' sommets':'rectangle')+' — emprise '+fmt(bb.x1-bb.x0,1)+' × '+fmt(bb.y1-bb.y0,1)+' m — aire '+fmt(area,1)+' m² — hauteur '+r.H+' m (V = '+fmt(G.volRoom||area*r.H,1)+' m³) — T ambiante '+r.Tamb+' °C — T de soufflage '+r.Tsouf+' °C — <b>T extérieure '+fmt(r.Text==null?r.Tamb:r.Text,1)+' °C</b> — résolution de grille '+s.res+' m — seed '+s.seed+' — zone d’occupation z ≤ '+s.zocc+' m — vTerm (portée des jets) '+fmt(s.vTerm||0.25,2)+' m/s — échange parois h = '+fmt(s.hWall==null?2:s.hWall,1)+(s.rad?' + 5,5 (rayonnement)':'')+' W/m²K — couplage flottabilité '+clamp(Math.round(s.nCoupl||2),2,8)+' passe(s)'+(s.wake?' — sillage des obstacles activé':' — sillage désactivé')+'.</p>'
   +recap
   +'<h2>Fenêtres (bords du plan)</h2>'+(state.windows&&state.windows.length?'<table><tr><th></th><th>Bord</th><th>pos (m)</th><th>allège z (m)</th><th>larg × haut (m)</th><th>U (W/m²K)</th><th>Infil. (m³/h)</th><th>Q4Pa (m³/h·m²)</th></tr>'+state.windows.map((w,i)=>{const e=edgeOf(poly,clamp(w.edge==null?0:w.edge,0,poly.length-1));return '<tr><td>F'+(i+1)+'</td><td>Bord '+(clamp(w.edge==null?0:w.edge,0,poly.length-1)+1)+' ('+fmt(e.len,1)+' m)</td><td>'+fmt(w.pos,2)+'</td><td>'+fmt(w.z,2)+'</td><td>'+fmt(w.larg,2)+' × '+fmt(w.haut,2)+'</td><td>'+(w.u==null?2:w.u)+'</td><td>'+(w.q||0)+'</td><td>'+fmt(w.q4pa||0,2)+'</td></tr>';}).join('')+'</table>'+(state.windows.some(w=>(w.q4pa||0)>0)?'<p>Infiltration par perméabilité : Q = Q4Pa·S·(ΔP/4)^(2/3) avec ΔP = '+fmt(s.dPInf==null?20:s.dPInf,0)+' Pa supposé.</p>':''):'<p>Aucune fenêtre définie — les parois échangent avec T ambiante (h = '+fmt(s.hWall==null?2:s.hWall,1)+(s.rad?' + 5,5 (rayonnement)':'')+' W/m²K).</p>')
   +'<h2>Bouches de soufflage</h2><table><tr><th></th><th>Montage</th><th>Forme</th><th>Dim (m)</th><th>Q (m³/h)</th><th>v0 fab (m/s)</th><th>Portée fab (m)</th><th>Position x/y/z (m)</th></tr>'+rowsS(state.supplies)+'</table>'
@@ -3064,11 +3289,11 @@ function genererRapport(){
   +'<div><b>'+fmt((R.depWin||0)+(R.depInf||0)-(R.qInt||0),0)+' W</b>Bilan thermique net (pertes − apports)</div>'
   +'<div><b>'+R.divRes.toExponential(1)+'</b>Résidu max de ∇·v − S</div>'
   +'</div>'
-  +'<h2>Convergence et avertissements</h2><p>Résolution en régime permanent par itération jusqu’à convergence : '+(sim.conv?esc(sim.conv.join(' · ')):'')+'. Résidu de divergence max : '+sim.res.divRes.toExponential(1)+'. Bilan aux reprises : '+fmt(sim.res.bilanAge/60,1)+' min (théorie : τN = '+fmt(sim.res.tauN/60,1)+' min).'+(sim.connected===false?' <b style="color:#c00">ATTENTION : aucun chemin d’air soufflage → reprise (volume scindé ?).</b>':'')+(sim.warn&&sim.warn.length?'<br>'+sim.warn.map(esc).join('<br>'):'')+'</p>'
+  +'<h2>Convergence et avertissements</h2><p>'+(sim.converged===false?'<b style="color:#c00">NON CONVERGÉ — résultat non exploitable pour une validation.</b>':sim.converged==null?'Statut de convergence non documenté pour cet ancien run.':'Convergence atteinte.')+' Résolution en régime permanent par itération : '+(sim.conv?esc(sim.conv.join(' · ')):'')+'. Résidu de divergence max : '+sim.res.divRes.toExponential(1)+'. Bilan aux reprises : '+fmt(sim.res.bilanAge/60,1)+' min (théorie : τN = '+fmt(sim.res.tauN/60,1)+' min).'+(sim.connected===false?' <b style="color:#c00">ATTENTION : aucun chemin d’air entrée → reprise (volume scindé ?).</b>':'')+(sim.warn&&sim.warn.length?'<br>'+sim.warn.map(esc).join('<br>'):'')+'</p>'
   +'<h2>Vue 3D isométrique — pièce, mobilier, fenêtres, bouches, lignes de courant</h2><img src="'+isoImg+'">'
   +'<h2>Heat maps — '+GRAND_LABEL[s.grandeur]+' — une tranche tous les 0,5 m</h2>'
   +'<div class="sliceGrid">'+imgs.map(o=>'<div><h3 style="font-size:12px;margin:6px 0 3px">Tranche z = '+fmt(o.z,2)+' m</h3><img src="'+o.src+'"></div>').join('')+'</div>'
-  +'<h2>Méthodologie et limites</h2><p>Modèle eulérien en régime permanent sur grille 3D (les cellules hors du polygone de la pièce sont solides) : écoulement potentiel (sources aux soufflages, puits aux reprises, parois sans pénétration) + jets analytiques (1/x rond, 1/√x fente, expansion conique gaussienne ; v0 et portée calibrées sur les données fabricant si renseignées, sinon v0 = Q/(0,65·section) et noyau K·d, K = 6,2), puis projection de Helmholtz garantissant ∇·v = S et v·n = 0 aux parois. Âge de l’air et température résolus en permanent (advection upwind + diffusion turbulente ν<sub>t</sub> = ν<sub>t0</sub> + c·|v|·d<sub>paroi</sub>), couplage flottabilité de Boussinesq faible en 2 passes. <b>Fenêtres</b> : les faces de bord concernées échangent avec la température extérieure à U (W/m²K) ; l’infiltration éventuelle est une entrée d’air neuf (âge 0) à T extérieure, le débit extrait total = soufflage + infiltration. <b>Couleurs</b> : bleu = froid / petit / faible, rouge = chaud / grand / élevé, sur toutes les grandeurs. Taux de balayage local = τN / âge local. <b>Phase 3</b> : couplage flottabilité Boussinesq en plusieurs passes (réglable, section conditions), sillage optionnel des obstacles (déficit de vitesse dans un cône en aval des meubles, re-projection pour conserver la masse), apports internes (charge W du mobilier répartie sur les cellules fluides au contact), rayonnement de parois linéarisé (h + 5,5 W/m²K si activé) et infiltration par perméabilité Q4Pa (Q = Q4Pa·S·(ΔP/4)^(2/3), ΔP supposé). Outil d’aide au dimensionnement — ne remplace pas une étude CFD réglementaire (RE2020, NF EN 16798-1, ASHRAE 62.1).</p>'
+  +'<h2>Méthodologie et limites</h2><p>Modèle eulérien en régime permanent sur grille 3D (les cellules hors du polygone de la pièce sont solides) : écoulement potentiel (sources aux soufflages, puits aux reprises, parois sans pénétration) + jets analytiques (1/x rond, 1/√x fente, expansion conique gaussienne ; v0 et portée calibrées sur les données fabricant si renseignées, sinon v0 = Q/(0,65·section) et noyau K·d, K = 6,2), puis projection de Helmholtz garantissant ∇·v = S et v·n = 0 aux parois. Âge de l’air et température résolus en permanent (advection upwind + diffusion turbulente ν<sub>t</sub> = ν<sub>t0</sub> + c·|v|·d<sub>paroi</sub>), couplage flottabilité de Boussinesq faible en '+clamp(Math.round(s.nCoupl||2),2,8)+' passes. <b>Fenêtres</b> : les faces de bord concernées échangent avec la température extérieure à U (W/m²K) ; l’infiltration éventuelle est une entrée d’air neuf (âge 0) à T extérieure, le débit extrait total = soufflage + infiltration. <b>Couleurs</b> : bleu = froid / petit / faible, rouge = chaud / grand / élevé, sur toutes les grandeurs. Taux de balayage local = τN / âge local. <b>Phase 3</b> : couplage flottabilité Boussinesq en plusieurs passes (réglable, section conditions), sillage optionnel des obstacles (déficit de vitesse dans un cône en aval des meubles, re-projection pour conserver la masse), apports internes (charge W du mobilier répartie sur les cellules fluides au contact), rayonnement de parois linéarisé (h + 5,5 W/m²K si activé) et infiltration par perméabilité Q4Pa (Q = Q4Pa·S·(ΔP/4)^(2/3), ΔP supposé). Outil d’aide au dimensionnement — ne remplace pas une étude CFD réglementaire (RE2020, NF EN 16798-1, ASHRAE 62.1).</p>'
   +'</body></html>';
   $('#overlay').hidden=false;
   $('#repFrame').srcdoc=rapportHTML;
@@ -3077,6 +3302,7 @@ function fermerRapport(){$('#overlay').hidden=true;}
 function imprimerRapport(){const f=$('#repFrame');f.contentWindow.focus();f.contentWindow.print();}
 function telechargerRapport(){const blob=new Blob([rapportHTML],{type:'text/html'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='rapport-balayage.html';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);}
 /* ================= Init ================= */
+applyVersion();
 loadHash()||loadLocal();
 uid=1+allIds();
 normalizeAll();
